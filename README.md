@@ -99,13 +99,17 @@ returns to where the map was before. Otherwise the map only moves when the newly
 | Zoom in / out | `+` / `−` | Scroll wheel or two-finger scroll, toward the pointer; trackpad pinch | Pinch |
 | Zoom in 2.5× at a point, or back to fit | — | Double-click | Double-tap |
 | Fit the whole sheet | `0` or `R` | **Fit** button | **Fit** button |
-| Next / previous sheet | `.` / `,` or Page Down / Page Up | Scroll sideways, as on the map | Swipe sideways with three fingers: left = next |
+| Next / previous sheet | `.` / `,` or Page Down / Page Up | Scroll sideways, as on the map | Quick one-finger flick sideways, or swipe with three fingers: left = next |
 | Download | `D` | Download button | Download button |
 | Share a link to the sheet | `S` | — | — |
 | Close | `Esc` or `F` | × | × |
 
 The map and the sheet card follow along behind the viewer, so after closing it the card shows the last sheet
 you looked at.
+
+A one-finger flick steps only when it is quick (under 350 ms), clearly sideways and at least 50 px long, and
+only when the scan has nothing more to show in that direction: fitted, or zoomed in with its edge already on
+screen. Otherwise the same motion pans, so a zoomed-in scan never jumps to the next sheet by accident.
 
 The three-finger swipe steps once when the fingers lift, and only for a clearly sideways swipe of at least
 50 px. While three fingers are down the map does not pan or zoom. Some phones use three-finger gestures

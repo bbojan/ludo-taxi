@@ -898,6 +898,18 @@
   let viewerSheet = null;
   const vPointers = new Map();
   let vGesture = null, vLastTap = 0;
+  // One-finger flick in full screen: a quick sideways swipe steps to the next / previous sheet, a slower drag pans.
+  // A flick counts only when the picture has nothing more to show that way (fitted, or its edge already on screen);
+  // zoomed in, a fast swipe still just pans. Two fingers at any point cancel it.
+  let vFlick = null;
+  function flickStep(f, x, y, t) {
+    const dx = x - f.x, dy = y - f.y, dt = t - f.t;
+    if (dt > 350 || Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 2 || Math.abs(dx) / dt < 0.3) return 0;
+    const W = viewer.clientWidth, left = f.vt0.x, right = f.vt0.x + vt.w * f.vt0.s;
+    if (dx < 0 && right > W + 2) return 0;      // more of the picture to the right: keep panning
+    if (dx > 0 && left < -2) return 0;           // more to the left
+    return dx < 0 ? 1 : -1;
+  }
 
   let vFit = null;                       // the fitted transform; Fit is enabled only when we differ from it
   function applyViewer() {
@@ -958,9 +970,11 @@
     } else vGesture = null;
   }
   viewer.addEventListener('pointerdown', e => {
-    if (e.target.closest('.viewer-bar')) return;
+    if (e.target.closest('.viewer-bar, .viewer-nav')) return;
     viewer.setPointerCapture(e.pointerId);
     vPointers.set(e.pointerId, vPos(e));
+    vFlick = vPointers.size === 1 && e.pointerType === 'touch'
+      ? { x: e.clientX, y: e.clientY, t: performance.now(), vt0: { x: vt.x, y: vt.y, s: vt.s } } : null;
     if (vPointers.size === 3 && e.pointerType === 'touch' && !swipe3.viewer) {
       if (vGesture?.t0) { const t = vGesture.t0; vt.s = t.s; vt.x = t.x; vt.y = t.y; }   // undo the brief pinch
       applyViewer();
@@ -1004,7 +1018,11 @@
     }
   });
   const vEnd = e => {
+    const flick = vFlick && vPointers.size === 1 && e.type === 'pointerup' && vPointers.has(e.pointerId)
+      ? flickStep(vFlick, e.clientX, e.clientY, performance.now()) : 0;
+    vFlick = null;
     vPointers.delete(e.pointerId);
+    if (flick) { vLastTap = 0; vGesture = null; viewer.classList.remove('dragging'); viewerStep(flick); return; }
     if (swipe3.viewer && !vPointers.size) {
       const sw = swipe3.viewer; swipe3.viewer = null;
       if (e.type === 'pointerup') swipe3Done(sw, viewerStep);
@@ -1031,6 +1049,7 @@
   $('cardFull').onclick = () => selected && openViewer(selected);
   $('viewerClose').onclick = closeViewer;
   $('viewerFit').onclick = fitViewer;
+  $('viewerNext').onclick = () => viewerSheet && viewerStep(1);
   $('viewerDownload').addEventListener('click', e => { if (viewerSheet) downloadOriginal(e, viewerSheet); });
   window.addEventListener('resize', () => { if (viewerSheet) fitViewer(); });
 
