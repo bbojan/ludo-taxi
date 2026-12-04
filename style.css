@@ -121,6 +121,16 @@ button.primary { background: var(--ink); color: var(--paper); border-color: var(
 .viewer-close { border: 0; background: var(--ink); color: var(--paper); width: 36px; height: 36px; border-radius: 10px;
   font-size: 22px; line-height: 1; cursor: pointer; flex: none; }
 .viewer-nav { display: none; }
+.viewer-taxi { position: absolute; left: -14px; top: -24px; width: 28px; height: 48px; pointer-events: none;
+  transform-origin: 14px 24px; filter: drop-shadow(0 2px 3px rgba(0,0,0,.45)); will-change: transform; }
+.viewer-taxi[hidden], .viewer-trail[hidden] { display: none; }
+.viewer-trail { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.viewer-taxi svg { display: block; overflow: visible; }
+.viewer-taxi .puffs circle { fill: rgba(150,150,150,.6); opacity: 0; transform-box: fill-box; transform-origin: center; }
+.viewer-taxi.moving .puffs circle { animation: puff .45s ease-out infinite; }
+.viewer-taxi.moving .puffs circle:nth-child(2) { animation-delay: .15s; }
+.viewer-taxi.moving .puffs circle:nth-child(3) { animation-delay: .3s; }
+@keyframes puff { from { opacity: .8; transform: translateY(-4px) scale(.5); } to { opacity: 0; transform: translateY(6px) scale(1.4); } }
 @media (min-width: 521px) {
   /* desktop: Следна on its own, top left; the rest of the bar top right */
   .viewer-bar { left: auto; right: 12px; transform: none; max-width: calc(100vw - 172px); }   /* never under Следна */

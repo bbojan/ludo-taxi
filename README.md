@@ -95,7 +95,7 @@ returns to where the map was before. Otherwise the map only moves when the newly
 
 | Action | Keyboard | Mouse / trackpad | Touch (phone, tablet) |
 |---|---|---|---|
-| Move the scan | Arrow keys | Drag | Drag with one finger |
+| Move the scan | Arrow keys (on the fitted, untouched scan they drive the taxi instead, see below) | Drag | Drag with one finger |
 | Zoom in / out | `+` / `−` | Scroll wheel or two-finger scroll, toward the pointer; trackpad pinch | Pinch |
 | Zoom in 2.5× at a point, or back to fit | — | Double-click | Double-tap |
 | Fit the whole sheet | `0` or `R` | **Fit** button | **Fit** button |
@@ -106,6 +106,14 @@ returns to where the map was before. Otherwise the map only moves when the newly
 
 The map and the sheet card follow along behind the viewer, so after closing it the card shows the last sheet
 you looked at.
+
+Driving: with the scan fitted and not zoomed or panned, the arrow keys put a little taxi (seen from above) in the
+middle of the screen and drive it over the map with tank controls: ↑ forward, ↓ back, ← → turn on the spot. It
+putters from the exhaust, now and then backfires, and honks "beep beep" at random. It drives as if through mud: about four car lengths
+behind it the scan is smudged and browned, with two tyre ruts and the odd splash, and each bit heals back to the
+clean scan within two seconds. The sounds are made in the page
+with Web Audio, so there are no sound files. Zooming, panning, pinching, going to another sheet or leaving full
+screen parks it and it disappears.
 
 A one-finger flick steps only when it is quick (under 350 ms), clearly sideways and at least 50 px long, and
 only when the scan has nothing more to show in that direction: fitted, or zoomed in with its edge already on

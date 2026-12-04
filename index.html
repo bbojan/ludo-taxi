@@ -140,6 +140,16 @@
 
 <div id="viewer" class="viewer hidden" role="dialog" aria-modal="true" aria-labelledby="viewerTitle">
   <img id="viewerImg" alt="" draggable="false">
+  <canvas id="viewerTrail" class="viewer-trail" hidden aria-hidden="true"></canvas>
+  <div id="viewerTaxi" class="viewer-taxi" hidden aria-hidden="true"><svg viewBox="-14 -24 28 48" width="28" height="48">
+    <g class="puffs"><circle cx="-4" cy="26" r="3"/><circle cx="3" cy="30" r="4"/><circle cx="-2" cy="35" r="5"/></g>
+    <rect x="-11" y="-21" width="22" height="42" rx="7" fill="#f7c600" stroke="#2a2622" stroke-width="2"/>
+    <path d="M-8 -11 Q0 -15 8 -11 L7 -5 L-7 -5 Z" fill="#bfe3f2" stroke="#2a2622" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M-7 9 L7 9 L8 14 Q0 17 -8 14 Z" fill="#bfe3f2" stroke="#2a2622" stroke-width="1.5" stroke-linejoin="round"/>
+    <rect x="-5" y="-1" width="10" height="5" fill="#fff" stroke="#2a2622" stroke-width="1.5"/>
+    <path d="M-11 -2h3v3h-3zM-8 1h3v3h-3zM5 -2h3v3h-3zM8 1h3v3h-3z" fill="#2a2622"/>
+    <circle cx="-6" cy="-19" r="2" fill="#fff6c2"/><circle cx="6" cy="-19" r="2" fill="#fff6c2"/>
+  </svg></div>
   <div class="viewer-nav"><button id="viewerNext" class="text step" title="Следна мапа (.)">Следна</button></div>
   <div class="viewer-bar">
     <span class="num" id="viewerNum"></span>
@@ -220,7 +230,7 @@
       <dt>Назад, па затвори</dt><dd><kbd>Esc</kbd></dd>
       <dt>Затвори го овој прозорец</dt><dd><kbd>Esc</kbd></dd>
     </dl>
-    <p class="note">На цел екран: стрелките ја поместуваат сликата, <kbd>+</kbd> <kbd>−</kbd> зумираат,
+    <p class="note">На цел екран: стрелките ја поместуваат сликата (на цела, незумирана слика возат мало такси: ↑ напред, ↓ назад, ← → свртување), <kbd>+</kbd> <kbd>−</kbd> зумираат,
       <kbd>R</kbd> или <kbd>0</kbd> ја враќаат целата слика, <kbd>.</kbd> <kbd>,</kbd> следна / претходна, <kbd>D</kbd> преземи,
       <kbd>S</kbd> сподели, <kbd>F</kbd> или <kbd>Esc</kbd> затвораат. Буквите работат и на македонска тастатура.</p>
     <h4>Глувче и трекпед</h4>

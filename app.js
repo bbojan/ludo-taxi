@@ -617,6 +617,7 @@
       else if (e.code === 'KeyS') { if (selected !== viewerSheet) select(viewerSheet); $('cardShare').click(); }
       else if (e.key.startsWith('Arrow')) {              // move the scan, like the arrow keys move the map
         e.preventDefault();
+        if (drive || !viewerMoved()) { startDrive(); driveKeys.add(e.key); return; }   // fitted, untouched: drive the taxi
         const d = 80;
         const [ox, oy] = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[e.key];
         vt.x -= ox; vt.y -= oy;
@@ -911,11 +912,13 @@
     return dx < 0 ? 1 : -1;
   }
 
+  let drive = null;                                    // { x, y (0..1 of the scan), h (radians, 0 = up), v, last }
   let vFit = null;                       // the fitted transform; Fit is enabled only when we differ from it
+  const viewerMoved = () => !!vFit && (Math.abs(vt.s * vt.w - vFit.sw) > 1 || Math.abs(vt.x - vFit.x) > 2 || Math.abs(vt.y - vFit.y) > 2);
   function applyViewer() {
     vImg.style.transform = `translate(${vt.x}px, ${vt.y}px) scale(${vt.s})`;
-    const moved = vFit && (Math.abs(vt.s * vt.w - vFit.sw) > 1 || Math.abs(vt.x - vFit.x) > 2 || Math.abs(vt.y - vFit.y) > 2);
-    $('viewerFit').disabled = !moved;
+    $('viewerFit').disabled = !viewerMoved();
+    if (drive) placeTaxi();
   }
   function fitViewer() {
     const W = viewer.clientWidth, H = viewer.clientHeight, top = 64;          // leave room for the bar
@@ -926,6 +929,7 @@
     applyViewer();
   }
   function zoomViewer(f, px, py) {
+    stopDrive();
     const s = Math.min(8, Math.max(fitScale() * 0.5, vt.s * f));
     vt.x = px - (px - vt.x) * (s / vt.s);
     vt.y = py - (py - vt.y) * (s / vt.s);
@@ -935,6 +939,7 @@
   const fitScale = () => Math.min((viewer.clientWidth - 24) / vt.w, (viewer.clientHeight - 80) / vt.h);
 
   function openViewer(s) {
+    stopDrive();
     if (!viewerSheet) track('fullscreen', { sheet: s.name });
     viewerSheet = s;
     $('viewerNum').textContent = +s.id;
@@ -958,7 +963,218 @@
     };
     full.src = `sheets/${s.id}.jpg`;
   }
-  function closeViewer() { viewer.classList.add('hidden'); viewerSheet = null; vImg.removeAttribute('src'); vPointers.clear(); }
+  function closeViewer() { stopDrive(); viewer.classList.add('hidden'); viewerSheet = null; vImg.removeAttribute('src'); vPointers.clear(); }
+
+
+  // ---------- Driving the little taxi over a scan (full screen, fitted view, arrow keys) ----------
+  // Tank controls: ↑ forward, ↓ back, ← → turn on the spot. It putters, backfires and honks now and then.
+  // Zooming, panning, another sheet or leaving full screen parks it for good.
+  const driveKeys = new Set();
+  const taxiEl = $('viewerTaxi'), trailEl = $('viewerTrail'), tctx = trailEl.getContext('2d');
+  // Mud trail: the scan behind the taxi is smeared, washed with muddy water and rutted for about four car lengths,
+  // and heals itself: each bit fades away within two seconds.
+  const TRAIL_LEN = 4 * 42, TRAIL_MS = 2000;
+  const patch = document.createElement('canvas'), pc = patch.getContext('2d');   // one smear spot, built off screen
+  const mudPattern = (() => {                          // pale muddy-water texture, tiled (multiplied, so light = see-through)
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const m = c.getContext('2d'), img = m.createImageData(64, 64);
+    for (let i = 0; i < img.data.length; i += 4) {
+      const n = Math.random(), blob = Math.random() < 0.06 ? 0.92 : 1;   // fine grain, the odd darker fleck
+      img.data[i] = (218 + n * 32) * blob; img.data[i + 1] = (200 + n * 34) * blob; img.data[i + 2] = (168 + n * 36) * blob; img.data[i + 3] = 255;
+    }
+    m.putImageData(img, 0, 0);
+    return pc.createPattern(c, 'repeat');
+  })();
+  let trail = [];                                      // { x, y (0..1 of the scan), h, t }, oldest first
+  function startDrive() {
+    if (drive) return;
+    const r = vImg.getBoundingClientRect();
+    const cx = viewer.clientWidth / 2, cy = viewer.clientHeight / 2;   // start in the middle of the screen, on the scan
+    drive = { x: Math.min(1, Math.max(0, (cx - r.left) / r.width)), y: Math.min(1, Math.max(0, (cy - r.top) / r.height)),
+      h: 0, v: 0, last: performance.now(), puff: 0, honkAt: performance.now() + 2500 + Math.random() * 5000 };
+    taxiEl.hidden = false; trailEl.hidden = false; trail = [];
+    sizeTrail();
+    placeTaxi();
+    sfx.backfire();
+    track('viewer_drive', { sheet: viewerSheet?.name });
+    toast('Вози: ↑ напред, ↓ назад, ← → свртување');
+    requestAnimationFrame(driveTick);
+  }
+  function stopDrive() {
+    if (!drive) return;
+    if (Math.abs(drive.v) > 20) sfx.backfire();
+    drive = null; driveKeys.clear(); taxiEl.hidden = true; trailEl.hidden = true; trail = [];
+  }
+  function placeTaxi() {
+    const sw = vt.w * vt.s, sh = vt.h * vt.s;
+    taxiEl.style.transform = `translate(${vt.x + drive.x * sw}px, ${vt.y + drive.y * sh}px) rotate(${drive.h}rad)`;
+  }
+  const SPEED = 190, REVERSE = 110, TURN = 3.2;        // screen px / s, rad / s
+  function driveTick(now) {
+    if (!drive) return;
+    const dt = Math.max(0, Math.min(0.05, (now - drive.last) / 1000)); drive.last = Math.max(now, drive.last);
+    const k = driveKeys, turn = (k.has('ArrowRight') ? 1 : 0) - (k.has('ArrowLeft') ? 1 : 0);
+    const want = k.has('ArrowUp') ? SPEED : k.has('ArrowDown') ? -REVERSE : 0;
+    drive.v += (want - drive.v) * Math.min(1, dt * (want ? 5 : 8));   // a little inertia
+    if (Math.abs(drive.v) < 1 && !want) drive.v = 0;
+    drive.h += turn * TURN * dt * (drive.v < -1 ? -1 : 1);             // backing up steers like a car
+    const sw = vt.w * vt.s, sh = vt.h * vt.s, d = drive.v * dt;
+    drive.x = Math.min(1, Math.max(0, drive.x + Math.sin(drive.h) * d / sw));
+    drive.y = Math.min(1, Math.max(0, drive.y - Math.cos(drive.h) * d / sh));
+    placeTaxi();
+    const last = trail[trail.length - 1];
+    if (!last || Math.hypot((drive.x - last.x) * sw, (drive.y - last.y) * sh) > 3) trail.push({ x: drive.x, y: drive.y, h: drive.h, t: now });
+    drawTrail(now);
+    // exhaust: putt-putt faster with speed (and idling slowly while turning on the spot)
+    const busy = Math.abs(drive.v) > 5 || turn;
+    taxiEl.classList.toggle('moving', !!busy);
+    if (busy && now > drive.puff) {
+      sfx.putt(Math.abs(drive.v) / SPEED);
+      drive.puff = now + 260 - 170 * Math.min(1, Math.abs(drive.v) / SPEED) + Math.random() * 30;
+      if (Math.random() < 0.03) sfx.backfire();                       // the odd bang
+    }
+    if (now > drive.honkAt) { sfx.honk(); drive.honkAt = now + 4000 + Math.random() * 8000; }
+    requestAnimationFrame(driveTick);
+  }
+  function sizeTrail() {
+    const dpr = window.devicePixelRatio || 1;
+    trailEl.width = Math.round(viewer.clientWidth * dpr); trailEl.height = Math.round(viewer.clientHeight * dpr);
+    tctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function drawTrail(now) {
+    tctx.clearRect(0, 0, viewer.clientWidth, viewer.clientHeight);
+    const sw = vt.w * vt.s, sh = vt.h * vt.s;
+    const pos = p => [vt.x + p.x * sw, vt.y + p.y * sh];
+    // forget what has healed or is more than four car lengths back
+    let along = 0, keep = trail.length;
+    for (let i = trail.length - 1; i > 0; i--) {
+      const [ax, ay] = pos(trail[i]), [bx, by] = pos(trail[i - 1]);
+      along += Math.hypot(ax - bx, ay - by);
+      if (along > TRAIL_LEN) { keep = trail.length - i; break; }
+    }
+    trail = trail.slice(trail.length - keep).filter(p => now - p.t < TRAIL_MS);
+    if (!trail.length || !vImg.naturalWidth) return;
+    const k = vImg.naturalWidth / vt.w;               // screen px → pixels of the image currently shown (preview or full scan)
+    const R = 14, S = 2 * R + 8;                       // smear radius; patch size in CSS px
+    const dpr = window.devicePixelRatio || 1, PS = Math.ceil(S * dpr);
+    if (patch.width !== PS) { patch.width = patch.height = PS; }
+    const pts = trail.map(p => pos(p));
+    // alpha of each point: fades with age (two seconds) and with distance behind the taxi (four car lengths)
+    const alpha = new Array(trail.length);
+    along = 0;
+    for (let i = trail.length - 1; i >= 0; i--) {
+      if (i < trail.length - 1) along += Math.hypot(pts[i][0] - pts[i + 1][0], pts[i][1] - pts[i + 1][1]);
+      alpha[i] = (1 - (now - trail[i].t) / TRAIL_MS) * Math.sqrt(Math.max(0, 1 - along / TRAIL_LEN));
+    }
+    // 1. the churned ground: the scan smudged forward (a short motion blur), browned with grainy mud, soft edged
+    for (let i = 0; i < trail.length; i++) {
+      const a = alpha[i]; if (a <= 0.01) continue;
+      const p = trail[i], [x, y] = pts[i], fx = Math.sin(p.h), fy = -Math.cos(p.h);
+      const ss = S / vt.s * k;                        // patch size in image pixels
+      pc.setTransform(1, 0, 0, 1, 0, 0);
+      pc.globalCompositeOperation = 'source-over'; pc.globalAlpha = 1;
+      pc.clearRect(0, 0, PS, PS);
+      for (let j = 0; j < 4; j++) {                   // the same spot, dragged from a little further back each time
+        const back = 3 + j * 3.5;
+        const sx = ((x - fx * back) - vt.x) / vt.s * k, sy = ((y - fy * back) - vt.y) / vt.s * k;
+        pc.globalAlpha = j ? 0.38 : 1;
+        pc.drawImage(vImg, sx - ss / 2, sy - ss / 2, ss, ss, 0, 0, PS, PS);
+      }
+      pc.globalAlpha = 1;
+      pc.globalCompositeOperation = 'multiply';        // a light wash of muddy water over what is under it
+      pc.fillStyle = mudPattern; pc.setTransform(dpr, 0, 0, dpr, -((x * 7) % 64) * dpr, -((y * 7) % 64) * dpr);
+      pc.fillRect(0, 0, S * 2 + 64, S * 2 + 64);
+      pc.setTransform(1, 0, 0, 1, 0, 0);
+      pc.globalCompositeOperation = 'screen';          // a faint wet sheen
+      pc.fillStyle = 'rgba(255, 255, 255, .14)';
+      pc.beginPath(); pc.ellipse(PS * 0.42, PS * 0.4, PS * 0.22, PS * 0.1, p.h + 0.6, 0, Math.PI * 2); pc.fill();
+      pc.globalCompositeOperation = 'destination-in';  // soft round edge
+      const g = pc.createRadialGradient(PS / 2, PS / 2, 0, PS / 2, PS / 2, PS / 2);
+      g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.55, 'rgba(0,0,0,.85)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      pc.fillStyle = g; pc.fillRect(0, 0, PS, PS);
+      tctx.globalAlpha = a * 0.6;
+      tctx.drawImage(patch, x - S / 2, y - S / 2, S, S);
+    }
+    // 2. two tyre ruts with a tread pattern, as continuous strokes
+    tctx.lineCap = 'round'; tctx.lineJoin = 'round';
+    for (const side of [-8, 8]) {
+      for (let i = 1; i < trail.length; i++) {
+        const a = Math.min(alpha[i], alpha[i - 1]); if (a <= 0.01) continue;
+        const p0 = trail[i - 1], p1 = trail[i];
+        const o0 = [-Math.cos(p0.h) * side, -Math.sin(p0.h) * side], o1 = [-Math.cos(p1.h) * side, -Math.sin(p1.h) * side];
+        const x0 = pts[i - 1][0] + o0[0], y0 = pts[i - 1][1] + o0[1], x1 = pts[i][0] + o1[0], y1 = pts[i][1] + o1[1];
+        tctx.globalAlpha = a;
+        tctx.setLineDash([]);
+        tctx.strokeStyle = 'rgba(90, 66, 40, .22)'; tctx.lineWidth = 4.5;
+        tctx.beginPath(); tctx.moveTo(x0, y0); tctx.lineTo(x1, y1); tctx.stroke();
+        tctx.strokeStyle = 'rgba(120, 92, 60, .2)'; tctx.lineWidth = 2.5; tctx.setLineDash([1.5, 2.5]);   // tread
+        tctx.beginPath(); tctx.moveTo(x0, y0); tctx.lineTo(x1, y1); tctx.stroke();
+      }
+    }
+    tctx.setLineDash([]);
+    // 3. the odd splash of mud flung off the tyres
+    for (let i = 0; i < trail.length; i++) {
+      const a = alpha[i], p = trail[i]; if (a <= 0.01) continue;
+      const h = Math.sin(p.t * 12.9898) * 43758.5453, r = h - Math.floor(h);   // stable per point
+      if (r > 0.3) continue;
+      const side = r < 0.15 ? -1 : 1, dist = 12 + r * 30, back = r * 20;
+      const fx = Math.sin(p.h), fy = -Math.cos(p.h);
+      const x = pts[i][0] - fy * side * dist - fx * back, y = pts[i][1] + fx * side * dist - fy * back;
+      tctx.globalAlpha = a * 0.3; tctx.fillStyle = '#7a5c3c';
+      tctx.beginPath(); tctx.ellipse(x, y, 1.5 + r * 6, 1 + r * 4, p.h + r * 3, 0, Math.PI * 2); tctx.fill();
+      tctx.beginPath(); tctx.arc(x + 3 + r * 4, y - 2, 0.8 + r * 2, 0, Math.PI * 2); tctx.fill();
+    }
+    tctx.globalAlpha = 1;
+  }
+  window.addEventListener('resize', () => { if (drive) sizeTrail(); });
+  window.addEventListener('keyup', e => driveKeys.delete(e.key));
+  window.addEventListener('blur', () => driveKeys.clear());
+
+  // Sounds, made on the spot with Web Audio (no files): exhaust putts, a backfire, a two-tone horn
+  const sfx = (() => {
+    let ac = null, noise = null;
+    const ctx = () => {
+      if (!ac) {
+        const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+        ac = new AC();
+        noise = ac.createBuffer(1, ac.sampleRate * 0.5, ac.sampleRate);
+        const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      }
+      if (ac.state === 'suspended') ac.resume();
+      return ac;
+    };
+    function pop(freq, dur, vol, q = 1) {               // a short filtered noise burst
+      const a = ctx(); if (!a) return;
+      const t = a.currentTime, src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+      src.buffer = noise; f.type = 'lowpass'; f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(freq * 0.4, t + dur); f.Q.value = q;
+      g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      src.connect(f).connect(g).connect(a.destination); src.start(t); src.stop(t + dur);
+    }
+    function tone(type, f0, f1, t0, dur, vol) {
+      const a = ac, o = a.createOscillator(), g = a.createGain();
+      o.type = type; o.frequency.setValueAtTime(f0, t0); o.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      o.connect(g).connect(a.destination); o.start(t0); o.stop(t0 + dur + 0.02);
+    }
+    return {
+      putt(speed) {                                     // a low blubbery putt, a bit higher when going fast
+        const a = ctx(); if (!a) return;
+        pop(260 + speed * 260 + Math.random() * 80, 0.09, 0.22, 4);
+        tone('square', 70 + speed * 40 + Math.random() * 15, 45, a.currentTime, 0.07, 0.035);
+      },
+      backfire() {                                      // BANG, then a little cough
+        const a = ctx(); if (!a) return;
+        pop(1600, 0.25, 0.5, 0.7);
+        tone('sawtooth', 120, 40, a.currentTime, 0.18, 0.08);
+        setTimeout(() => pop(500, 0.12, 0.25, 2), 140);
+      },
+      honk() {                                          // bip bip
+        const a = ctx(); if (!a) return;
+        const t = a.currentTime, hi = 520 + Math.random() * 60;
+        for (const at of [0, 0.2]) { tone('square', hi, hi, t + at, 0.13, 0.05); tone('square', hi * 1.26, hi * 1.26, t + at, 0.13, 0.035); }
+      },
+    };
+  })();
 
   function vPos(e) { return [e.clientX, e.clientY]; }
   function vBegin() {
@@ -1004,6 +1220,7 @@
     const pts = [...vPointers.values()];
     if (pts.length === 1) {
       const [x, y] = pts[0];
+      if (x !== vGesture.last[0] || y !== vGesture.last[1]) stopDrive();
       vt.x += x - vGesture.last[0]; vt.y += y - vGesture.last[1];
       vGesture.last = [x, y];
       applyViewer();
@@ -1011,6 +1228,7 @@
       const [a, b] = pts, g = vGesture;
       const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       const s = Math.min(8, Math.max(fitScale() * 0.5, g.t0.s * Math.hypot(b[0] - a[0], b[1] - a[1]) / g.dist));
+      stopDrive();
       vt.s = s;
       vt.x = mid[0] - (g.mid[0] - g.t0.x) * (s / g.t0.s);
       vt.y = mid[1] - (g.mid[1] - g.t0.y) * (s / g.t0.s);
