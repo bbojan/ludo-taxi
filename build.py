@@ -42,6 +42,13 @@ def main():
 
     shutil.copytree(os.path.join(ROOT, "projects"), os.path.join(OUT, "projects"))   # About dialog thumbnails
 
+    # „Вози“: the 3D game (TypeScript + PlayCanvas in game/src), compiled by esbuild, loaded only on demand
+    if not shutil.which("npm"):
+        sys.exit("build: npm not found. The 3D game needs Node.js: install it, run `npm ci`, then build again.")
+    subprocess.run(["npm", "run", "-s", "build:game"], cwd=ROOT, check=True)
+    shutil.copytree(os.path.join(ROOT, "game", "dist"), os.path.join(OUT, "game", "dist"))
+    shutil.copy2(os.path.join(ROOT, "node_modules", "playcanvas", "LICENSE"), os.path.join(OUT, "game", "dist", "PLAYCANVAS-LICENSE.txt"))
+
     sheets = sorted(n for n in os.listdir(os.path.join(ROOT, "sheets")) if SHEET.fullmatch(n))
     for name in sheets:
         shutil.copy2(os.path.join(ROOT, "sheets", name), os.path.join(OUT, "sheets", name))
@@ -57,6 +64,17 @@ def main():
             sys.exit(f"build: expected one reference to {name} in index.html, found {n}")
     with open(index, "w", encoding="utf-8") as f:
         f.write(html)
+
+    # cache-bust the game's entry (its chunks already carry content hashes in their names)
+    app = os.path.join(OUT, "app.js")
+    with open(app, encoding="utf-8") as f:
+        js = f.read()
+    v = short_hash(os.path.join(OUT, "game", "dist", "main.js"))
+    js, n = re.subn(r"import\('\./game/dist/main\.js'\)", f"import('./game/dist/main.js?v={v}')", js)
+    if n != 1:
+        sys.exit(f"build: expected one import of game/dist/main.js in app.js, found {n}")
+    with open(app, "w", encoding="utf-8") as f:
+        f.write(js)
 
     # GitHub Pages: serve files as-is, no Jekyll processing
     open(os.path.join(OUT, ".nojekyll"), "w").close()

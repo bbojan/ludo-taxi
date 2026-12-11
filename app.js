@@ -652,6 +652,7 @@
       if (!selected) stepSelection(1); else $('cardFocus').click();
     }
     else if (c === 'KeyF') { if (!selected) stepSelection(1); $('cardFull').click(); }   // full screen
+    else if (c === 'KeyG') { if (!selected) stepSelection(1); $('cardDrive').click(); }  // „Вози“: the 3D game
     else if (c === 'KeyD') { if (selected) $('cardDownload').click(); }                     // download the selected sheet
     else if (c === 'KeyS') { if (selected) $('cardShare').click(); }                        // share / copy its link
     else if (k === '?' || (c === 'Slash' && e.shiftKey)) openAbout(true);                   // help: About with Контроли open
@@ -1326,6 +1327,25 @@
   }, { passive: false });
 
   $('cardFull').onclick = () => selected && openViewer(selected);
+
+  // ---------- „Вози“: the 3D taxi game (game/src, TypeScript + PlayCanvas), loaded only on the first tap ----------
+  let driveLoading = false;
+  async function startDriveGame(s) {
+    if (!s || driveLoading || document.body.classList.contains('drive-on')) return;
+    const btn = $('cardDrive');
+    driveLoading = true; btn.classList.add('loading'); btn.disabled = true;
+    const label = btn.textContent; btn.textContent = 'Палиме мотор…';
+    try {
+      const game = await import('./game/dist/main.js');
+      await game.start({ sheet: s, T: window.LudoTaxi, onExit: () => { requestRender(); $('cardDrive').focus(); } });
+    } catch (err) {
+      console.error(err);
+      toast('Играта не може да се вчита на овој уред 🙁');
+    } finally {
+      driveLoading = false; btn.classList.remove('loading'); btn.disabled = false; btn.textContent = label;
+    }
+  }
+  $('cardDrive').onclick = () => startDriveGame(selected);
   $('viewerClose').onclick = closeViewer;
   $('viewerFit').onclick = fitViewer;
   $('viewerCompare').onclick = () => setCompare(!compare);
@@ -1414,7 +1434,7 @@
     worldToScreen, screenToWorld, sheetGeom, metersPerUnit, yToLat, xToLon, $,
     showOnMap(s) { select(s); $('cardFocus').click(); },
     get night() { return nightOn; }, sunTimes,
-    get anim() { return anim; }, track,
+    get anim() { return anim; }, track, sfx,
   };
 
   resize();

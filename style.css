@@ -331,3 +331,64 @@ body.game-on .fun-row, body.game-on #sheetCard { display: none; }
 #scoresClear[hidden] { display: none; }
 .game [hidden] { display: none !important; }
 .viewer-bar, .viewer-nav { z-index: 2; }   /* above the then / now divider */
+
+/* ---------- „Вози“: the 3D taxi game overlay (game/src) ---------- */
+#cardDrive { background: #f7c600; color: #1d1b18; border-color: #1d1b18; font-weight: 700; }
+#cardDrive:hover { background: #ffd31a; }
+#cardDrive.loading { animation: drive-crank .35s ease-in-out infinite alternate; }
+@keyframes drive-crank { from { transform: translateX(-1px) rotate(-1deg); } to { transform: translateX(1px) rotate(1deg); } }
+body.drive-on { overflow: hidden; }
+.drive { position: fixed; inset: 0; z-index: 30; background: #a8875c; touch-action: none; user-select: none; -webkit-user-select: none;
+  font-family: system-ui, -apple-system, sans-serif; }
+.drive-canvas, .drive-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+.drive-bar { position: absolute; top: max(12px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; border-radius: 14px; background: var(--panel); color: var(--ink);
+  box-shadow: var(--shadow); max-width: calc(100vw - 24px); white-space: nowrap; }
+.drive-bar strong { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.drive-fares { font-weight: 600; }
+.drive-meter { font: 700 15px/1 ui-monospace, 'SF Mono', Menlo, monospace; background: #1d1b18; color: #7dff8a; padding: 7px 10px; border-radius: 8px; }
+.drive-meter.riding { color: #ff6b5a; }
+.drive-meter b { font-size: 17px; }
+.drive-close { border: 0; background: var(--ink); color: var(--paper); width: 36px; height: 36px; border-radius: 10px; font-size: 22px; line-height: 1; cursor: pointer; }
+.drive-status { position: absolute; top: calc(max(12px, env(safe-area-inset-top)) + 62px); left: 50%; transform: translateX(-50%);
+  padding: 6px 14px; border-radius: 20px; background: rgba(29,27,24,.82); color: #fff; font-weight: 600; font-size: 14px; white-space: nowrap; pointer-events: none; }
+.drive-arrow { position: absolute; left: 0; top: 0; width: 44px; height: 44px; pointer-events: none; filter: drop-shadow(0 2px 3px rgba(0,0,0,.4)); }
+.drive-arrow path { fill: #e0443a; }
+.drive-arrow.green path { fill: #3fae57; }
+.drive-arrow svg { display: block; animation: drive-nudge .6s ease-in-out infinite alternate; }
+@keyframes drive-nudge { from { transform: translateX(-3px); } to { transform: translateX(3px); } }
+.drive-speedlines { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .25s;
+  background: repeating-conic-gradient(from 0deg at 50% 60%, rgba(255,255,255,.0) 0deg 5deg, rgba(255,255,255,.55) 5deg 5.6deg, rgba(255,255,255,0) 5.6deg 11deg);
+  -webkit-mask: radial-gradient(ellipse at 50% 60%, transparent 52%, #000 85%); mask: radial-gradient(ellipse at 50% 60%, transparent 52%, #000 85%); }
+.drive-loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  background: #a8875c; color: #1d1b18; font-weight: 700; font-size: 18px; }
+.drive-key { font-size: 54px; animation: drive-crank .3s ease-in-out infinite alternate; }
+.drive-pads { display: none; }
+@media (pointer: coarse) {
+  .drive-pads { display: flex; position: absolute; left: 0; right: 0; bottom: max(14px, env(safe-area-inset-bottom)); justify-content: space-between; padding: 0 14px; pointer-events: none; }
+  .drive-pad-group { display: flex; gap: 12px; align-items: flex-end; pointer-events: auto; }
+  .drive-pad { width: 68px; height: 68px; border-radius: 50%; border: 3px solid #1d1b18; background: rgba(255,253,246,.9); color: #1d1b18;
+    font-size: 28px; font-weight: 800; box-shadow: 0 4px 0 #1d1b18; touch-action: none; -webkit-tap-highlight-color: transparent; }
+  .drive-pad.gas { background: #f7c600; width: 78px; height: 78px; }
+  .drive-pad.honk { width: 52px; height: 52px; font-size: 14px; }
+  .drive-pad.down { transform: translateY(3px); box-shadow: 0 1px 0 #1d1b18; }
+}
+@media (max-width: 520px) {
+  .drive-bar { gap: 6px; padding: 6px 6px 6px 10px; }
+  .drive-bar strong { font-size: 14px; }
+  .drive-status { font-size: 12px; }
+}
+body.drive-on .toast { z-index: 40; top: auto; bottom: max(110px, 18%); }   /* in the game: above the overlay, clear of the HUD */
+.drive-bar.arrive { animation: drive-arrive .45s cubic-bezier(.3,1.6,.5,1); }
+@keyframes drive-arrive { from { transform: translateX(-50%) scale(.86); } to { transform: translateX(-50%) scale(1); } }
+@media (pointer: coarse) and (max-width: 420px) {
+  .drive-pads { padding: 0 10px; }
+  .drive-pad-group { gap: 8px; }
+  .drive-pad { width: 58px; height: 58px; font-size: 24px; }
+  .drive-pad.gas { width: 68px; height: 68px; }
+  .drive-pad.honk { width: 44px; height: 44px; font-size: 12px; }
+}
+.drive-wheel { width: 132px; height: 132px; border-radius: 50%; touch-action: none; filter: drop-shadow(0 4px 0 #1d1b18); -webkit-tap-highlight-color: transparent; }
+.drive-wheel svg { display: block; transition: transform .12s ease-out; }
+.drive-wheel.down svg { transition: none; }
+@media (pointer: coarse) and (max-width: 420px) { .drive-wheel { width: 118px; height: 118px; } }

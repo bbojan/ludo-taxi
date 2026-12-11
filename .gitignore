@@ -14,3 +14,7 @@ __pycache__/
 
 # static build output (build.py)
 dist/
+
+# game build (npm run build:game) and dependencies
+node_modules/
+game/dist/

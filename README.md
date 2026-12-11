@@ -33,6 +33,19 @@ Edits made that way stay in the phone's browser.
 The base street map comes from OpenStreetMap tiles, so that layer needs internet access. The hand-drawn
 sheets work offline.
 
+The 3D game (**Вози**) is TypeScript in `game/src/` and has to be compiled once (it needs Node.js):
+
+```bash
+npm ci
+```
+
+```bash
+npm run build:game
+```
+
+While working on the game, keep `npm run dev:game` running next to `server.py`: it rebuilds on every save.
+`npm run typecheck` checks the types.
+
 ## Static build and GitHub Pages
 
 The published site is plain static files. Build it with:
@@ -41,8 +54,9 @@ The published site is plain static files. Build it with:
 python3 build.py
 ```
 
-This writes `dist/` (gitignored) with only what the page loads: `index.html`, `style.css`, `app.js`, `fun.js`,
-`layout.js`, `layout.claude.js`, the two SVGs, `projects/` (thumbnails for the About dialog) and `sheets/` (including `all-originals.zip`, which it
+It compiles the game first (`npm run build:game`, so Node.js and `npm ci` are needed), then writes `dist/`
+(gitignored) with only what the page loads: `index.html`, `style.css`, `app.js`, `fun.js`,
+`layout.js`, `layout.claude.js`, the two SVGs, `game/dist/` (the compiled game and PlayCanvas's licence), `projects/` (thumbnails for the About dialog) and `sheets/` (including `all-originals.zip`, which it
 creates with `make_zip.py` if missing). The CSS and script links in `dist/index.html` get a `?v=<hash>`
 so visitors get the new files after a deploy. Preview it with
 `python3 -m http.server 8000 --directory dist`.
@@ -77,6 +91,7 @@ The creator-only **Edit layout** controls are described in [Aligning the sheets]
 | Sheet list (☰) | `L` | ☰ button | ☰ button |
 | View settings | `V` | Layers button | Layers button |
 | Full screen | `F` (with nothing selected: sheet 1) | Card button | Card button |
+| Drive the taxi in 3D (Вози) | `G` (with nothing selected: sheet 1) | Card button | Card button |
 | Download one sheet | `D` (the selected sheet) | Card button; ↓ in the list | Card button; ↓ in the list |
 | Download all 26 | — | Red button at the top of the list | Red button at the top of the list |
 | Share a link to the sheet | `S` (copies the link) | 🔗 on the card (copies the link) | 🔗 on the card (opens the share menu) |
@@ -157,6 +172,34 @@ While night shift is on the canvas inverts the street map and tints it (`differe
 composite fills, so it works in every browser), sheets that are not selected are drawn 1.5× more opaque,
 solid sheets get a warm glow instead of a shadow, and the interface switches its colour variables
 (`body.night` in `style.css`).
+
+### Вози: the 3D taxi game
+
+**🚕 Вози** on the sheet card (`G`) opens a cartoon 3D driving game over the whole city. All 26 sheets lie on
+a desk of kraft paper at their positions, sizes and rotations from `layout.js`, overlapping as on the map. You
+start on the selected sheet.
+
+- **The look**: the scans are the ground. The taxi is built from rounded toy shapes with felt-tip ink
+  outlines and three-band toon shading. Trees over the parks and little houses over the hatched blocks pop up
+  as paper cut-outs as you come near and fold flat behind you. Rivers shimmer with drawn squiggles, and the
+  puffs, splashes, coins and skid marks are drawn too. Night shift gives headlights, a glowing roof sign and a
+  dark blue grade.
+- **The camera** looks down at an angle from behind the taxi and turns with it. The taxi always points up
+  the screen and the map rotates under it.
+- **Controls**: ↑ / `W` gas, ↓ / `S` reverse, ← → / `A` `D` turn (tank style, on the spot too), `Space`
+  horn, `+` / `−` or the wheel / pinch to zoom, `Esc`, × or the browser's Back to leave. On touch screens:
+  pedals.
+- **What you drive on**: the game reads the colours of the drawing. Yellow roads are fastest, white paper
+  and the desk are a bit slower, and the hatched blocks (bumpy, with dust), parks and rivers (splashes) are
+  slower still. The edge of the desk is a soft wall.
+- **Fares**: pick up the waving passenger at the red pin. They name another neighbourhood („До Аеродром,
+  шефе!“), and you drive to the green flag there while the meter runs, at the taximeter's tariff (40 ден
+  start, 35 ден/km, +20 % on night shift). An arrow at the screen edge points to the target.
+
+It loads only when someone taps **Вози**: `app.js` imports `game/dist/main.js` (a few hundred bytes), which
+fetches the game and the PlayCanvas engine as one content-hashed chunk (about 350 KB gzipped). The nearest
+four sheets get their full scans; the others use the previews. Phones get a lighter quality tier (no bloom,
+smaller shadows, fewer cut-outs), and a slow first few seconds on any device switches to it too.
 
 ### Extras
 
@@ -323,6 +366,8 @@ Custom events (sent by `track()` in `app.js`, also used by `fun.js`):
 | `game_start` | a guessing game starts | `challenge`, `timer` |
 | `game_end` | a guessing game finishes | `score`, `challenge`, `timer`, `beat_challenge` (challenges only) |
 | `challenge_share` | Предизвикај пријател | `score`, `timer` |
+| `game_drive_start` | the 3D game (Вози) opens | `sheet`, `quality` (`high` / `low`) |
+| `game_drive_end` | the 3D game closes | `sheet`, `fares`, `denari`, `seconds` |
 
 To see `sheet`, `score` and the others as columns in reports, register them once in GA4 under
 **Admin → Custom definitions → Create custom dimension** (event-scoped; `score`, `km` and `fare` as
@@ -417,6 +462,10 @@ layout.js      where each sheet sits: lat, lon, width (m), rot (°), z (stacking
 layout.claude.js  snapshot of the automatic alignment, used by the Restore buttons
 layout.before-claude.js  your layout just before the automatic alignment
 server.py      local server: serves the folder and saves layout.js (POST /api/layout)
+game/src/      „Вози“, the 3D taxi game in TypeScript (PlayCanvas): game.ts (loop, camera, driving), city.ts
+               (the sheets on the desk), taxi.ts, props.ts, fares.ts, fx.ts, hud.ts, toon.ts, art.ts,
+               surface.ts (reads the drawing's colours), shapes.ts; compiled into game/dist/ (gitignored)
+package.json   the game's build: esbuild, TypeScript, PlayCanvas (npm run build:game / dev:game / typecheck)
 fun.js         the playful extras: Каде, шефе?, the taxi on flights, taximeter, guessing game, secret code (uses window.LudoTaxi from app.js)
 tools/         alignment helpers: grid.html, osm_lookup.py, scan_area.py, add_points.py, fit.py,
                control_points.json (every matched junction, sheet by sheet)
