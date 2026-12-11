@@ -124,6 +124,18 @@ button.primary { background: var(--ink); color: var(--paper); border-color: var(
 .viewer-taxi { position: absolute; left: -14px; top: -24px; width: 28px; height: 48px; pointer-events: none;
   transform-origin: 14px 24px; filter: drop-shadow(0 2px 3px rgba(0,0,0,.45)); will-change: transform; }
 .viewer-taxi[hidden], .viewer-trail[hidden] { display: none; }
+.viewer-now { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.viewer-now[hidden], .viewer-split[hidden] { display: none; }
+.viewer-split { position: absolute; left: -22px; top: 0; bottom: 0; width: 44px; cursor: ew-resize; touch-action: none; outline: none; }
+.viewer-split::before { content: ''; position: absolute; left: 21px; top: 0; bottom: 0; width: 2px; background: #f7c600; box-shadow: 0 0 6px rgba(0,0,0,.5); }
+.viewer-split .knob { position: absolute; left: 4px; top: 50%; width: 36px; height: 36px; margin-top: -18px; border-radius: 50%;
+  background: #f7c600; color: #1d1b18; font: 700 15px/36px system-ui, sans-serif; text-align: center; box-shadow: 0 2px 8px rgba(0,0,0,.45); }
+.viewer-split:focus-visible .knob { outline: 3px solid #fff; }
+.viewer-split .tag { position: absolute; bottom: max(16px, env(safe-area-inset-bottom)); padding: 4px 10px; border-radius: 10px;
+  background: rgba(29,27,24,.85); color: #fff; font: 600 13px system-ui, sans-serif; white-space: nowrap; pointer-events: none; }
+.viewer-split .then { right: 30px; }
+.viewer-split .now { left: 30px; }
+#viewerCompare.on { background: #f7c600; color: #1d1b18; }
 .viewer-trail { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .viewer-taxi svg { display: block; overflow: visible; }
 .viewer-taxi .puffs circle { fill: rgba(150,150,150,.6); opacity: 0; transform-box: fill-box; transform-origin: center; }
@@ -318,3 +330,4 @@ body.game-on .fun-row, body.game-on #sheetCard { display: none; }
 .about .night-set .hint { margin: 6px 0 0; font-size: 11px; color: var(--muted); }
 #scoresClear[hidden] { display: none; }
 .game [hidden] { display: none !important; }
+.viewer-bar, .viewer-nav { z-index: 2; }   /* above the then / now divider */

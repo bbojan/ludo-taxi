@@ -140,6 +140,8 @@
 
 <div id="viewer" class="viewer hidden" role="dialog" aria-modal="true" aria-labelledby="viewerTitle">
   <img id="viewerImg" alt="" draggable="false">
+  <canvas id="viewerNow" class="viewer-now" hidden aria-hidden="true"></canvas>
+  <div id="viewerSplit" class="viewer-split" hidden role="slider" tabindex="0" aria-label="Тогаш / денес" title="Повлечи: тогаш ↔ денес"><span class="tag then">Тогаш</span><span class="knob">‹ ›</span><span class="tag now">Денес</span></div>
   <canvas id="viewerTrail" class="viewer-trail" hidden aria-hidden="true"></canvas>
   <div id="viewerTaxi" class="viewer-taxi" hidden aria-hidden="true"><svg viewBox="-14 -24 28 48" width="28" height="48">
     <g class="puffs"><circle cx="-4" cy="26" r="3"/><circle cx="3" cy="30" r="4"/><circle cx="-2" cy="35" r="5"/></g>
@@ -154,6 +156,7 @@
   <div class="viewer-bar">
     <span class="num" id="viewerNum"></span>
     <strong id="viewerTitle"></strong>
+    <button id="viewerCompare" class="text" aria-pressed="false" title="Тогаш и денес: денешната мапа преку цртежот (N)">Денес</button>
     <button id="viewerFit" class="text" title="Прикажи ја повторно целата слика" disabled>Цела</button>
     <a id="viewerDownload" class="btn download-one compact" title="Преземи го оригиналот (D)" download><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg> <span>Преземи</span></a>
     <button id="viewerClose" class="viewer-close" aria-label="Затвори">×</button>
@@ -231,7 +234,7 @@
       <dt>Затвори го овој прозорец</dt><dd><kbd>Esc</kbd></dd>
     </dl>
     <p class="note">На цел екран: стрелките ја поместуваат сликата (на цела, незумирана слика возат мало такси: ↑ напред, ↓ назад, ← → свртување), <kbd>+</kbd> <kbd>−</kbd> зумираат,
-      <kbd>R</kbd> или <kbd>0</kbd> ја враќаат целата слика, <kbd>.</kbd> <kbd>,</kbd> следна / претходна, <kbd>D</kbd> преземи,
+      <kbd>R</kbd> или <kbd>0</kbd> ја враќаат целата слика, <kbd>.</kbd> <kbd>,</kbd> следна / претходна, <kbd>N</kbd> тогаш / денес (денешната мапа преку цртежот, повлечи ја жолтата линија), <kbd>D</kbd> преземи,
       <kbd>S</kbd> сподели, <kbd>F</kbd> или <kbd>Esc</kbd> затвораат. Буквите работат и на македонска тастатура.</p>
     <h4>Глувче и трекпед</h4>
     <dl>

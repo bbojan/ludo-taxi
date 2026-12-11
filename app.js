@@ -130,7 +130,7 @@
     if (!t) {
       const img = new Image();
       t = { img, ok: false, used: 0 };
-      img.onload = () => { t.ok = true; requestRender(); };
+      img.onload = () => { t.ok = true; requestRender(); if (compare) drawCompare(); };
       img.onerror = () => { t.failed = true; };
       const sub = 'abc'[(x + y) % 3];
       img.src = `https://${sub}.tile.openstreetmap.org/${z}/${x}/${y}.png`;
@@ -150,24 +150,25 @@
     return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
   }
 
-  function drawBase(b) {
-    const z = Math.max(3, Math.min(19, Math.round(WZ + Math.log2(view.scale * dpr))));
+  // c: the canvas context to draw into (already transformed to world units); scale: css px per world unit, pr: device pixel ratio
+  function drawBase(b, c = ctx, scale = view.scale, pr = dpr) {
+    const z = Math.max(3, Math.min(19, Math.round(WZ + Math.log2(scale * pr))));
     const ts = 256 * Math.pow(2, WZ - z);           // tile size in world units
     const n = Math.pow(2, z);
     const tx0 = Math.max(0, Math.floor(b.x0 / ts)), tx1 = Math.min(n - 1, Math.floor(b.x1 / ts));
     const ty0 = Math.max(0, Math.floor(b.y0 / ts)), ty1 = Math.min(n - 1, Math.floor(b.y1 / ts));
     if ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 400) return;
-    const pad = 0.6 / view.scale;                    // hide seams
+    const pad = 0.6 / scale;                         // hide seams
     for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
       const t = getTile(z, tx, ty);
-      if (t.ok) { ctx.drawImage(t.img, tx * ts, ty * ts, ts + pad, ts + pad); continue; }
+      if (t.ok) { c.drawImage(t.img, tx * ts, ty * ts, ts + pad, ts + pad); continue; }
       // fallback: a loaded ancestor tile, cropped
       for (let up = 1; up <= 4 && z - up >= 0; up++) {
         const pz = z - up, f = Math.pow(2, up);
         const p = tiles.get(pz + '/' + Math.floor(tx / f) + '/' + Math.floor(ty / f));
         if (p && p.ok) {
           const sz = 256 / f, sx = (tx % f) * sz, sy = (ty % f) * sz;
-          ctx.drawImage(p.img, sx, sy, sz, sz, tx * ts, ty * ts, ts + pad, ts + pad);
+          c.drawImage(p.img, sx, sy, sz, sz, tx * ts, ty * ts, ts + pad, ts + pad);
           break;
         }
       }
@@ -614,10 +615,11 @@
       else if (e.key === '-' || e.key === '_') zoomViewer(1 / 1.5, cx, cy);
       else if (e.key === '0' || e.code === 'KeyR') fitViewer();
       else if (e.code === 'KeyD') $('viewerDownload').click();
+      else if (e.code === 'KeyN') setCompare(!compare);
       else if (e.code === 'KeyS') { if (selected !== viewerSheet) select(viewerSheet); $('cardShare').click(); }
       else if (e.key.startsWith('Arrow')) {              // move the scan, like the arrow keys move the map
         e.preventDefault();
-        if (drive || !viewerMoved()) { startDrive(); driveKeys.add(e.key); return; }   // fitted, untouched: drive the taxi
+        if (drive || (!viewerMoved() && !compare)) { startDrive(); driveKeys.add(e.key); return; }   // fitted, untouched: drive the taxi
         const d = 80;
         const [ox, oy] = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[e.key];
         vt.x -= ox; vt.y -= oy;
@@ -919,7 +921,66 @@
     vImg.style.transform = `translate(${vt.x}px, ${vt.y}px) scale(${vt.s})`;
     $('viewerFit').disabled = !viewerMoved();
     if (drive) placeTaxi();
+    if (compare) drawCompare();
   }
+
+  // ---------- Then and now: today's street map wiped across the scan, lined up by the sheet's placement ----------
+  // Left of the divider is the driver's drawing, right of it today's OpenStreetMap, turned and scaled to match.
+  const nowEl = $('viewerNow'), nctx = nowEl.getContext('2d'), splitEl = $('viewerSplit');
+  let compare = false, split = 0.5;                   // split: divider position as a fraction of the screen width
+  function setCompare(on) {
+    compare = on;
+    nowEl.hidden = splitEl.hidden = !on;
+    $('viewerCompare').classList.toggle('on', on);
+    $('viewerCompare').setAttribute('aria-pressed', on);
+    if (on) { stopDrive(); sizeNow(); drawCompare(); track('viewer_compare', { sheet: viewerSheet?.name }); }
+  }
+  function sizeNow() {
+    const pr = Math.min(window.devicePixelRatio || 1, 3);
+    nowEl.width = Math.round(viewer.clientWidth * pr); nowEl.height = Math.round(viewer.clientHeight * pr);
+  }
+  function drawCompare() {
+    if (!compare || !viewerSheet) return;
+    const W = viewer.clientWidth, H = viewer.clientHeight, pr = nowEl.width / Math.max(1, W);
+    const sx = Math.round(split * W);
+    splitEl.style.transform = `translateX(${sx}px)`;
+    nctx.setTransform(pr, 0, 0, pr, 0, 0);
+    nctx.clearRect(0, 0, W, H);
+    const g = sheetGeom(viewerSheet), sw = vt.w * vt.s, sh = vt.h * vt.s, k = sw / g.w;
+    // clip: right of the divider, inside the scan
+    const x0 = Math.max(sx, vt.x), x1 = Math.min(W, vt.x + sw), y0 = Math.max(0, vt.y), y1 = Math.min(H, vt.y + sh);
+    if (x1 <= x0 || y1 <= y0) return;
+    nctx.save();
+    nctx.beginPath(); nctx.rect(x0, y0, x1 - x0, y1 - y0); nctx.clip();
+    nctx.fillStyle = '#f2efe9'; nctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    // world bounds of the clipped screen area (screen → scan → world)
+    const cs = Math.cos(g.r), sn = Math.sin(g.r);
+    const pts = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([px, py]) => {
+      const lx = (px - vt.x) / k - g.w / 2, ly = (py - vt.y) / k - g.h / 2;
+      return [g.x + lx * cs - ly * sn, g.y + lx * sn + ly * cs];
+    });
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    nctx.translate(vt.x, vt.y); nctx.scale(k, k); nctx.translate(g.w / 2, g.h / 2); nctx.rotate(-g.r); nctx.translate(-g.x, -g.y);
+    nctx.imageSmoothingQuality = 'high';
+    drawBase({ x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }, nctx, k, pr);
+    nctx.restore();
+  }
+  splitEl.addEventListener('pointerdown', e => {
+    e.stopPropagation();
+    splitEl.setPointerCapture(e.pointerId);
+    const move = ev => { split = Math.min(1, Math.max(0, ev.clientX / viewer.clientWidth)); drawCompare(); };
+    const up = () => { splitEl.removeEventListener('pointermove', move); splitEl.removeEventListener('pointerup', up); splitEl.removeEventListener('pointercancel', up); };
+    splitEl.addEventListener('pointermove', move);
+    splitEl.addEventListener('pointerup', up);
+    splitEl.addEventListener('pointercancel', up);
+    move(e);
+  });
+  splitEl.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault(); e.stopPropagation();
+    split = Math.min(1, Math.max(0, split + (e.key === 'ArrowRight' ? 0.05 : -0.05)));
+    drawCompare();
+  });
   function fitViewer() {
     const W = viewer.clientWidth, H = viewer.clientHeight, top = 64;          // leave room for the bar
     vt.s = Math.min((W - 24) / vt.w, (H - top - 16) / vt.h);
@@ -963,7 +1024,7 @@
     };
     full.src = `sheets/${s.id}.jpg`;
   }
-  function closeViewer() { stopDrive(); viewer.classList.add('hidden'); viewerSheet = null; vImg.removeAttribute('src'); vPointers.clear(); }
+  function closeViewer() { stopDrive(); setCompare(false); viewer.classList.add('hidden'); viewerSheet = null; vImg.removeAttribute('src'); vPointers.clear(); }
 
 
   // ---------- Driving the little taxi over a scan (full screen, fitted view, arrow keys) ----------
@@ -1186,7 +1247,7 @@
     } else vGesture = null;
   }
   viewer.addEventListener('pointerdown', e => {
-    if (e.target.closest('.viewer-bar, .viewer-nav')) return;
+    if (e.target.closest('.viewer-bar, .viewer-nav, .viewer-split')) return;
     viewer.setPointerCapture(e.pointerId);
     vPointers.set(e.pointerId, vPos(e));
     vFlick = vPointers.size === 1 && e.pointerType === 'touch'
@@ -1267,9 +1328,10 @@
   $('cardFull').onclick = () => selected && openViewer(selected);
   $('viewerClose').onclick = closeViewer;
   $('viewerFit').onclick = fitViewer;
+  $('viewerCompare').onclick = () => setCompare(!compare);
   $('viewerNext').onclick = () => viewerSheet && viewerStep(1);
   $('viewerDownload').addEventListener('click', e => { if (viewerSheet) downloadOriginal(e, viewerSheet); });
-  window.addEventListener('resize', () => { if (viewerSheet) fitViewer(); });
+  window.addEventListener('resize', () => { if (viewerSheet) { if (compare) sizeNow(); fitViewer(); } });
 
   // ---------- Links to a sheet: #<name in Latin letters> in the address, e.g. #shuto-orizari ----------
   // Older links with the Cyrillic name (#шуто-оризари) and plain numbers (#23) still open the sheet.

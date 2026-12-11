@@ -100,6 +100,7 @@ returns to where the map was before. Otherwise the map only moves when the newly
 | Zoom in 2.5× at a point, or back to fit | — | Double-click | Double-tap |
 | Fit the whole sheet | `0` or `R` | **Fit** button | **Fit** button |
 | Next / previous sheet | `.` / `,` or Page Down / Page Up | Scroll sideways, as on the map | Quick one-finger flick sideways, or swipe with three fingers: left = next |
+| Then and now: today's street map over the scan | `N` | **Today** (Денес) button, drag the yellow divider | Same |
 | Download | `D` | Download button | Download button |
 | Share a link to the sheet | `S` | — | — |
 | Close | `Esc` or `F` | × | × |
@@ -227,7 +228,9 @@ Tap a sheet to open its card. Its buttons, left to right:
 - **Full screen** (`F`) opens the original scan over the whole screen, flat and not rotated, at full
   resolution. Pinch, scroll or double-tap to zoom, drag or arrow keys to move, next / previous sheet as
   on the map. **Fit** (greyed out until you zoom or move; `0` / `R`) brings the whole sheet back, and ×,
-  `Esc` or `F` closes it.
+  `Esc` or `F` closes it. **Today** (Денес, `N`) wipes today's OpenStreetMap across the scan, turned and
+  scaled to the sheet's placement: the drawing left of the yellow divider, the city now to the right. Drag the
+  divider (or focus it and use ← →) to compare.
 - **Download**: see above.
 
 The sheet's number shows in a red badge next to its name only when **Show sheet numbers** is on
@@ -308,6 +311,7 @@ Custom events (sent by `track()` in `app.js`, also used by `fun.js`):
 | `select_sheet` | a sheet is selected (not during the guessing game) | `sheet` |
 | `show_on_map` | Show on map (also double-click, Enter, rides) | `sheet` |
 | `fullscreen` | the full-screen viewer opens | `sheet` |
+| `viewer_compare` | Today (then and now) turned on in full screen | `sheet` |
 | `download_sheet` | one original is downloaded | `sheet` |
 | `download_all` | the ZIP of all 26 | — |
 | `share_sheet` | the 🔗 link on the card | `sheet` |
