@@ -4,9 +4,9 @@ import * as pc from 'playcanvas';
 import { texture, treeArt, houseArt } from './art';
 import { standingQuad } from './shapes';
 import { PARK, BLOCK } from './surface';
-import type { City } from './city';
+import type { City, CitySheet } from './city';
 
-interface Prop { hinge: pc.Entity; fold: pc.Entity; x: number; z: number; a: number; v: number; seed: number; tree: boolean }
+interface Prop { cs: CitySheet; hinge: pc.Entity; fold: pc.Entity; x: number; z: number; a: number; v: number; seed: number; tree: boolean }
 
 export interface Props {
   update(dt: number, tx: number, tz: number, camYaw: number, t: number): void;
@@ -36,7 +36,7 @@ export function buildProps(device: pc.GraphicsDevice, parent: pc.Entity, city: C
 
   const props: Prop[] = [];
   for (const cs of city.sheets) {
-    // candidates on a jittered grid, by what the driver drew there; only where this sheet is the visible one
+    // candidates on a jittered grid, by what the driver drew there
     const cand: { x: number; z: number; y: number; tree: boolean }[] = [];
     for (let v = CELL / cs.h / 2; v < 1; v += CELL / cs.h) for (let u = CELL / cs.w / 2; u < 1; u += CELL / cs.w) {
       const uu = u + (Math.random() - 0.5) * 0.7 * CELL / cs.w, vv = v + (Math.random() - 0.5) * 0.7 * CELL / cs.h;
@@ -45,7 +45,6 @@ export function buildProps(device: pc.GraphicsDevice, parent: pc.Entity, city: C
       const tree = k === PARK && Math.random() < 0.5, house = k === BLOCK && Math.random() < 0.28;
       if (!tree && !house) continue;
       const p = city.toWorld(cs, uu, vv);
-      if (city.at(p.x, p.z) !== cs) continue;
       cand.push({ x: p.x, z: p.z, y: cs.y, tree });
     }
     for (let i = cand.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [cand[i], cand[j]] = [cand[j], cand[i]]; }
@@ -60,7 +59,7 @@ export function buildProps(device: pc.GraphicsDevice, parent: pc.Entity, city: C
       fold.addChild(q);
       hinge.enabled = false;
       root.addChild(hinge);
-      props.push({ hinge, fold, x: c.x, z: c.z, a: -90, v: 0, seed: Math.random() * 10, tree: c.tree });
+      props.push({ cs, hinge, fold, x: c.x, z: c.z, a: -90, v: 0, seed: Math.random() * 10, tree: c.tree });
     }
   }
 
@@ -71,12 +70,13 @@ export function buildProps(device: pc.GraphicsDevice, parent: pc.Entity, city: C
       for (const p of props) {
         const dx = p.x - tx, dz = p.z - tz;
         if (!p.hinge.enabled && (Math.abs(dx) > SHOW_R || Math.abs(dz) > SHOW_R)) continue;   // far and flat: nothing to do
-        const target = dx * dx + dz * dz < SHOW_R * SHOW_R ? 0 : -90;
+        const target = dx * dx + dz * dz < SHOW_R * SHOW_R && city.at(p.x, p.z) === p.cs ? 0 : -90;     // covered by another sheet: lie flat
         p.v += ((target - p.a) * 120 - p.v * 14) * dt;           // springy, overshoots a touch
         p.a += p.v * dt;
         if (p.a < -90) { p.a = -90; p.v = 0; }
         p.hinge.enabled = p.a > -89.5;
         if (!p.hinge.enabled) continue;
+        p.hinge.setLocalPosition(p.x, p.cs.y + 0.03, p.z);
         p.hinge.setLocalEulerAngles(0, yaw, 0);
         p.fold.setLocalEulerAngles(p.a, 0, p.tree ? Math.sin(t * 1.3 + p.seed) * 2.5 : 0);
       }

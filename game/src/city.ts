@@ -1,11 +1,12 @@
 // The whole city on a desk: all 26 sheets laid out at their real positions, sizes and rotations (layout.js, the
-// same placement as the main map), overlapping in the same order. 1 world unit = 10 m on the ground.
+// same placement as the main map), overlapping in the same order
+// to begin with; while you drive, the sheet that shows the roads around the taxi best comes to the top. 1 world unit = 10 m on the ground.
 // Every sheet shows its small preview; the nearest few swap in their full scans, and give them back when far.
 import * as pc from 'playcanvas';
 import { texture, deskArt, sheetShadowArt, rippleArt, PAL } from './art';
 import { groundQuad, roundedBox } from './shapes';
 import { toonMaterial } from './toon';
-import { SurfaceMap, PAPER, WATER, type Surface } from './surface';
+import { SurfaceMap, PAPER, ROAD, WATER, type Surface } from './surface';
 import type { LudoTaxi, Sheet } from './types';
 
 export const METRES_PER_UNIT = 10;
@@ -19,7 +20,9 @@ export interface CitySheet {
   small: pc.Texture;
   full: pc.Texture | null;
   loading: boolean;
-  rank: number;                            // stacking order, higher is on top
+  rank: number;                            // stacking order, higher is on top; changes as you drive (see restack)
+  layers: { e: pc.Entity; dy: number }[];  // the parts that move with the sheet's height
+  yaw: number;
 }
 
 export interface City {
@@ -30,6 +33,8 @@ export interface City {
   toWorld(cs: CitySheet, u: number, v: number): pc.Vec3;
   toUV(cs: CitySheet, x: number, z: number): [number, number];
   skid(x: number, z: number, h: number, strength: number): void;
+  /** The sheet that shows the roads around here best goes on top. `want` (the fare's sheet, when near) has priority. */
+  restack(dt: number, x: number, z: number, h: number, want: CitySheet | null): void;
   update(dt: number, tx: number, tz: number): void;
   setDark(d: number): void;
   destroy(): void;
@@ -57,17 +62,19 @@ export async function buildCity(device: pc.GraphicsDevice, parent: pc.Entity, T:
   const slabMat = keepM(toonMaterial(PAL.paper, { gloss: 0.15 }));
   const shadowMats = new Map<number, pc.StandardMaterial>();
 
+  const heightOf = (rank: number) => 0.02 + rank * 0.035;
   const sheets: CitySheet[] = order.map((s, rank) => {
     const g = T.sheetGeom(s);
     const aspect = s.small.naturalHeight / s.small.naturalWidth || s.aspect;
     const w = g.w * k, h = w * aspect;
     const cx = (g.x - g0.x) * k, cz = (g.y - g0.y) * k;
-    const y = 0.02 + rank * 0.035;                                    // stacked like on the main map
+    const y = heightOf(rank);                                    // stacked like on the main map
     const e = new pc.Entity(`sheet-${s.id}`);
     e.setLocalPosition(cx, 0, cz);
     e.setLocalEulerAngles(0, -g.r * 180 / Math.PI, 0);
     root.addChild(e);
     const surf = new SurfaceMap(s.small, aspect);
+    const layers: CitySheet['layers'] = [];
 
     const small = keepT(texture(device, s.small, { name: `scan-${s.id}-s` }));
     const mat = keepM(plain(new pc.StandardMaterial()));
@@ -75,13 +82,13 @@ export async function buildCity(device: pc.GraphicsDevice, parent: pc.Entity, T:
     const ground = new pc.Entity('scan');
     ground.addComponent('render', { meshInstances: [new pc.MeshInstance(unitQuad, mat)], castShadows: false, receiveShadows: true });
     ground.setLocalPosition(0, y, 0); ground.setLocalScale(w, 1, h);
-    e.addChild(ground);
+    e.addChild(ground); layers.push({ e: ground, dy: 0 });
 
     // the paper's thickness and its soft shadow on the desk
     const slab = new pc.Entity('slab');
     slab.addComponent('render', { meshInstances: [new pc.MeshInstance(slabMesh, slabMat)], castShadows: false, receiveShadows: true });
     slab.setLocalPosition(0, y - 0.2, 0); slab.setLocalScale(w, 0.36, h);    // top just under the scan
-    e.addChild(slab);
+    e.addChild(slab); layers.push({ e: slab, dy: -0.2 });
     const ak = Math.round(aspect * 10);
     if (!shadowMats.has(ak)) {
       const st = keepT(texture(device, sheetShadowArt(ak / 10), { mipmaps: false }));
@@ -106,9 +113,9 @@ export async function buildCity(device: pc.GraphicsDevice, parent: pc.Entity, T:
       const water = new pc.Entity('water');
       water.addComponent('render', { meshInstances: [new pc.MeshInstance(unitQuad, wm)], castShadows: false });
       water.setLocalPosition(0, y + 0.012, 0); water.setLocalScale(w, 1, h);
-      e.addChild(water);
+      e.addChild(water); layers.push({ e: water, dy: 0.012 });
     }
-    return { s, cx, cz, w, h, r: g.r, cos: Math.cos(g.r), sin: Math.sin(g.r), y, surf, mat, small, full: null, loading: false, rank };
+    return { s, cx, cz, w, h, r: g.r, cos: Math.cos(g.r), sin: Math.sin(g.r), y, surf, mat, small, full: null, loading: false, rank, layers, yaw: -g.r * 180 / Math.PI };
   });
   const topFirst = [...sheets].reverse();
 
@@ -173,6 +180,41 @@ export async function buildCity(device: pc.GraphicsDevice, parent: pc.Entity, T:
     return new pc.Vec3(c.cx + lx * c.cos - lz * c.sin, 0, c.cz + lx * c.sin + lz * c.cos);
   };
 
+  // ---------- live stacking ----------
+  // The raised sheet first fades in as an overlay on top (so nothing pops), then the real one takes its place.
+  const FADE = 0.4, MARGIN = 0.14, DWELL = 1.2;
+  const fadeMat = keepM(plain(new pc.StandardMaterial()));
+  fadeMat.blendType = pc.BLEND_NORMAL; fadeMat.depthWrite = false; fadeMat.opacity = 0; fadeMat.update();
+  const fadeE = new pc.Entity('raise');
+  fadeE.addComponent('render', { meshInstances: [new pc.MeshInstance(unitQuad, fadeMat)], castShadows: false, receiveShadows: true });
+  fadeE.enabled = false; root.addChild(fadeE);
+  let fading: CitySheet | null = null, fadeT = 0, sinceRaise = DWELL, judgeT = 0;
+  const settle = () => {
+    for (const c of sheets) for (const l of c.layers) { const p = l.e.getLocalPosition(); l.e.setLocalPosition(p.x, c.y + l.dy, p.z); }
+    fadeE.enabled = false; fading = null;
+  };
+  function raise(c: CitySheet) {
+    if (fading) settle();
+    topFirst.splice(topFirst.indexOf(c), 1); topFirst.unshift(c);
+    topFirst.forEach((s, i) => { s.rank = topFirst.length - 1 - i; s.y = heightOf(s.rank); });    // everything asking at() sees the new order at once
+    fading = c; fadeT = 0; sinceRaise = 0;
+    fadeMat.diffuseMap = c.full ?? c.small; fadeMat.opacity = 0; fadeMat.update();
+    fadeE.setLocalPosition(c.cx, c.y + 0.02, c.cz); fadeE.setLocalEulerAngles(0, c.yaw, 0); fadeE.setLocalScale(c.w, 1, c.h);
+    fadeE.enabled = true;
+  }
+  /** How well a sheet shows this place: how far from its edges we are (0 edge .. 1 centre), and how much drawn road lies around and ahead. */
+  function clarity(c: CitySheet, x: number, z: number, h: number): number {
+    const [u, v] = toUV(c, x, z);
+    const inside = 1 - 2 * Math.max(Math.abs(u - 0.5), Math.abs(v - 0.5));
+    if (inside <= 0) return -1;
+    let road = 0, n = 0;
+    for (const d of [0, 5, 10, 16, 24]) for (const a of d ? [-0.7, -0.35, 0, 0.35, 0.7, Math.PI] : [0]) {
+      const [uu, vv] = toUV(c, x + Math.sin(h + a) * d, z - Math.cos(h + a) * d);
+      n++; if (uu > 0 && uu < 1 && vv > 0 && vv < 1 && c.surf.at(uu, vv) === ROAD) road++;
+    }
+    return inside + 0.9 * road / n;
+  }
+
   // full scans for the nearest sheets
   let scanT = 0;
   function manageScans(tx: number, tz: number) {
@@ -213,6 +255,22 @@ export async function buildCity(device: pc.GraphicsDevice, parent: pc.Entity, T:
         sx.stroke();
       }
       skidDirty = skidAny = true;
+    },
+    restack(dt, x, z, h, want) {
+      if (fading) {
+        fadeT += dt;
+        if (fadeT >= FADE) settle(); else { fadeMat.opacity = fadeT / FADE; fadeMat.update(); }
+      }
+      sinceRaise += dt; judgeT -= dt;
+      if (judgeT > 0 || sinceRaise < DWELL) return;
+      judgeT = 0.15;
+      const cur = at(x, z);
+      if (!cur) return;
+      const score = (c: CitySheet) => { const k = clarity(c, x, z, h); return k < 0 ? k : k + (c === want ? 2 : 0); };
+      let best = cur, bestS = score(cur) + MARGIN;                     // the challenger must be clearly better, or they would flicker
+      for (const c of sheets) if (c !== cur) { const k = score(c); if (k > bestS) { best = c; bestS = k; } }
+      // also when the sheet we are on is the best one but a neighbour still covers part of it: lift it clear of all of them
+      if (best !== topFirst[0]) raise(best);
     },
     update(dt, tx, tz) {
       t += dt;

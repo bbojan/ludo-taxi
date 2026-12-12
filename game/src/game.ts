@@ -282,6 +282,8 @@ export async function startGame(opts: StartOptions): Promise<{ stop(): void }> {
     }
     const moved = Math.hypot(nx - pos.x, nz - pos.z);
     pos.set(nx, 0, nz);
+    const goal = fares.state;
+    city.restack(dt, pos.x, pos.z, v < -1 ? h + Math.PI : h, goal.target && goal.km < 0.4 ? goal.sheet : null);
     // ride up onto a sheet, or drop off its edge onto the desk with a little bounce
     const under = city.at(pos.x, pos.z);
     const groundY = under ? under.y : -0.6;
@@ -425,13 +427,13 @@ export async function startGame(opts: StartOptions): Promise<{ stop(): void }> {
 
   // debugging hook for the browser console and tests
   (window as any).__ludoDrive = {
-    get state() { return { x: pos.x, z: pos.z, y: posY, h, v, camYaw, surface: SURFACE_NAMES[surface], turbo, burning, air, drift, dark, hitT, time, lamps: lamps.lit, traffic: { ...traffic.counts }, talk: talk.text, marks: collect.found, sheet: city.at(pos.x, pos.z)?.s.name ?? null, tier, props: props.count, fullScans: city.sheets.filter(c => c.full).map(c => c.s.name), fares: { ...fares.state, target: fares.state.target && [fares.state.target.x, fares.state.target.z] } }; },
+    get state() { return { x: pos.x, z: pos.z, y: posY, h, v, camYaw, surface: SURFACE_NAMES[surface], turbo, burning, air, drift, dark, hitT, time, lamps: lamps.lit, traffic: { ...traffic.counts }, talk: talk.text, marks: collect.found, sheet: city.at(pos.x, pos.z)?.s.name ?? null, tier, props: props.count, fullScans: city.sheets.filter(c => c.full).map(c => c.s.name), fares: { ...fares.state, sheet: fares.state.sheet?.s.name, target: fares.state.target && [fares.state.target.x, fares.state.target.z] } }; },
     teleport(x: number, z: number, heading = h) { pos.set(x, 0, z); h = course = camYaw = heading; lastUnder = city.at(x, z); },
     /** Run the game forward without drawing (background tabs draw too few frames to test with). */
     tick(seconds: number) { for (let i = 0; i < seconds * 60 && !stopped; i++) app.fire('update', 1 / 60); },
     setPhase(p: number) { phase = p; },
     endShift() { fares.state.shiftLeft = 0.01; fares.state.left = Math.min(fares.state.left, 0.01); },
-    input, collect,
+    input, collect, city,
   };
 
   app.start();

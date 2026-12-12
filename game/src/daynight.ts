@@ -84,6 +84,7 @@ export function buildLamps(device: pc.GraphicsDevice, parent: pc.Entity, city: C
         l.pop = Math.max(0, Math.min(1, l.pop + (keep ? dt * 2.2 : -dt * 4)));
         if (!keep && l.pop <= 0) { l.placed = false; l.e.enabled = false; continue; }
         lit++;
+        l.e.setLocalPosition(l.x, city.at(l.x, l.z)?.y ?? -0.6, l.z);       // sheets change places as you drive
         const s = Math.max(0.01, Math.sin(l.pop * Math.PI * 0.5) * (1 + 0.2 * Math.sin(l.pop * Math.PI)));
         l.e.setLocalScale(s, s, s);
         if (d < 2.6) { l.ax = (l.z - tz) / (d || 1); l.az = -(l.x - tx) / (d || 1); l.tiltV += (2.6 - d) * 900 * dt; }   // brushed: bends away, swings back

@@ -16,7 +16,7 @@ const BYE = ['Фала, шефе! Задржи го кусурот.', 'Најд�
 const LATE = ['Доцна сме, ама ајде…', 'Следен пат со автобус.', 'Го испуштив возот, шефе!'];
 const pick = <X>(a: X[]) => a[Math.floor(Math.random() * a.length)];
 
-export interface FareState { phase: 'pickup' | 'ride' | 'pause'; fares: number; total: number; meter: number; target: pc.Vec3 | null; dest: string; km: number;
+export interface FareState { phase: 'pickup' | 'ride' | 'pause'; fares: number; total: number; meter: number; target: pc.Vec3 | null; sheet: CitySheet | null; dest: string; km: number;
   limit: number; left: number;             // the passenger's patience, seconds: the faster you are, the fatter the tip
   combo: number; comboLeft: number;        // fares chained without a break; each one pays more
   shift: 'ready' | 'on' | 'over' | 'free'; shiftLeft: number; best: number }
@@ -73,7 +73,7 @@ export function buildFares(device: pc.GraphicsDevice, parent: pc.Entity, city: C
   flag.addComponent('render', { meshInstances: [new pc.MeshInstance(standingQuad(device, 2.4, 3.2), unlit(flagArt()))], castShadows: true });
   flag.setLocalPosition(1.8, 0, 0); cut.addChild(flag);
 
-  const st: FareState = { phase: 'pickup', fares: 0, total: 0, meter: 0, target: null, dest: '', km: 0,
+  const st: FareState = { phase: 'pickup', fares: 0, total: 0, meter: 0, target: null, sheet: null, dest: '', km: 0,
     limit: 0, left: 0, combo: 0, comboLeft: 0, shift: 'ready', shiftLeft: SHIFT, best: 0 };
   try { st.best = +(localStorage.getItem(BEST_KEY) || 0) || 0; } catch { /* private mode */ }
   let km = 0, pauseT = 0;
@@ -108,7 +108,7 @@ export function buildFares(device: pc.GraphicsDevice, parent: pc.Entity, city: C
     }
     if (!p || !cs) { cs = list[0].c; p = city.toWorld(cs, 0.5, 0.5); }
     pin.setLocalPosition(p.x, cs.y, p.z);
-    st.target = p;
+    st.target = p; st.sheet = cs;
     const isRide = kind === 'ride';
     st.dest = isRide ? cs.s.name : '';
     head.render!.meshInstances[0].material = isRide ? green : red;
@@ -147,6 +147,7 @@ export function buildFares(device: pc.GraphicsDevice, parent: pc.Entity, city: C
       }
       if (st.phase === 'ride') { km += moved * METRES_PER_UNIT / 1000; st.meter = fare(); }
       if (st.target) st.km = Math.hypot(st.target.x - tx, st.target.z - tz) * METRES_PER_UNIT / 1000;
+      if (st.target) pin.setLocalPosition(st.target.x, city.at(st.target.x, st.target.z)?.y ?? -0.6, st.target.z);
       bob.setLocalPosition(0, Math.abs(Math.sin(t * 3)) * 0.8, 0);
       bob.setLocalEulerAngles(0, t * 60, 0);
       const pulse = 1 + Math.sin(t * 5) * 0.08;
@@ -166,7 +167,7 @@ export function buildFares(device: pc.GraphicsDevice, parent: pc.Entity, city: C
         const tip = Math.round(f * 0.6 * st.left / st.limit), sum = Math.round((f + tip) * comboMul(st.combo));
         st.fares++; st.total += sum; st.meter = 0;
         events.dropoff(pick(st.left > 0 ? BYE : LATE), { fare: f, tip, combo: st.combo, sum });
-        st.phase = 'pause'; pauseT = 1.2; pin.enabled = false; st.target = null; st.dest = '';
+        st.phase = 'pause'; pauseT = 1.2; pin.enabled = false; st.target = st.sheet = null; st.dest = '';
       }
     },
     destroy() {

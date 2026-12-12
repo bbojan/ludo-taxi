@@ -44,6 +44,7 @@ export function buildCollect(device: pc.GraphicsDevice, parent: pc.Entity, city:
     e.enabled = false; root.addChild(e);
     return { e, cs, x: p.x, z: p.z, pop: 0, got: have.has(cs.s.id) };
   });
+  const top = (c: Coin) => city.at(c.x, c.z)?.y ?? c.cs.y;      // whichever sheet is on top there now
   const count = () => coins.filter(c => c.got).length;
   let found = count(), glintT = 0;
 
@@ -58,16 +59,16 @@ export function buildCollect(device: pc.GraphicsDevice, parent: pc.Entity, city:
         if (!c.got && d < 3.6) {
           c.got = true; have.add(c.cs.s.id); found = count();
           try { localStorage.setItem(KEY, JSON.stringify([...have])); } catch { /* private mode */ }
-          events.found(c.cs.s.name, found, coins.length, new pc.Vec3(c.x, c.cs.y + 2.4, c.z));
+          events.found(c.cs.s.name, found, coins.length, new pc.Vec3(c.x, top(c) + 2.4, c.z));
         }
         const show = !c.got && d < SHOW;
-        if (!c.got && !show && d < HINT && glintT <= 0) { glintT = 1.1; events.glint(new pc.Vec3(c.x, c.cs.y + 1, c.z)); }   // a faint glint from afar
+        if (!c.got && !show && d < HINT && glintT <= 0) { glintT = 1.1; events.glint(new pc.Vec3(c.x, top(c) + 1, c.z)); }   // a faint glint from afar
         c.pop = Math.max(0, Math.min(1, c.pop + (show ? dt * 2.5 : -dt * 5)));
         c.e.enabled = c.pop > 0;
         if (!c.e.enabled) continue;
         const s = Math.sin(c.pop * Math.PI * 0.5) * (1 + 0.25 * Math.sin(c.pop * Math.PI));
         c.e.setLocalScale(s, s, s);
-        c.e.setLocalPosition(c.x, c.cs.y + 2.3 + Math.sin(t * 2.4) * 0.35, c.z);
+        c.e.setLocalPosition(c.x, top(c) + 2.3 + Math.sin(t * 2.4) * 0.35, c.z);
         c.e.setLocalEulerAngles(0, -camYaw * 180 / Math.PI + Math.sin(t * 2) * 55, 0);       // swings, so „МБ“ always reads the right way round
       }
     },

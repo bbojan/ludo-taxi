@@ -205,6 +205,11 @@ start on the selected sheet.
   the edge of a sheet makes it take off. Bumps shake the camera (not with reduced motion) and the gamepad.
 - **Traffic**: toy cars and red double-deckers follow the drawn roads, walkers hop out of the way, and birds
   circle overhead. The horn scatters them.
+- **Overlapping sheets** restack as you drive: the sheet that shows the roads around the taxi best fades in on
+  top of the others. Each sheet under the taxi is scored by how far you are from its edges and by how much
+  yellow road it has around and ahead of you (`restack` in `city.ts`). A challenger has to be clearly better,
+  and at most one swap happens every 1.2 seconds, so sheets don't flicker. Near a pickup or drop-off, that
+  fare's sheet wins.
 - **What you drive on**: the game reads the colours of the drawing. Yellow roads are fastest, white paper
   and the desk are a bit slower, and the hatched blocks (bumpy, with dust), parks and rivers (splashes) are
   slower still. The edge of the desk is a soft wall.
