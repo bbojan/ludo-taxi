@@ -1,6 +1,6 @@
 // The mushroom kicks in: for a few seconds the picture sways a little and takes on a soft rainbow tint.
 // A small WebGL canvas over the game redraws each finished frame through one shader, so it works the same on every
-// quality tier and costs nothing when it is off. Off unless switched on in the About dialog. It changes smoothly (no flashing), and leaves the taxi itself alone.
+// quality tier and costs nothing when it is off. The About dialog has a switch for it. It changes smoothly (no flashing), and leaves the taxi itself alone.
 
 const VERT = `attribute vec2 p; varying vec2 uv; void main() { uv = p * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }`;
 const FRAG = `precision highp float;

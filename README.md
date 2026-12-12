@@ -208,8 +208,8 @@ start on the selected sheet.
 - **Mushrooms**: two red toadstools grow on the roads near you. Drive into one and the taxi is twice as big for
   12 seconds and 1.5 times as fast, with the turbo multiplying on top of that. A giant taxi knocks cars into
   the air instead of bouncing off them. The driver shouts “It’s-a me, Mario!” in a
-  speech bubble. The taxi flickers for the last two seconds before it shrinks. An optional shader (`trip.ts`,
-  off by default, switched on in the About dialog) makes the picture sway gently with a soft rainbow tint for
+  speech bubble. The taxi flickers for the last two seconds before it shrinks. A shader (`trip.ts`, with
+  a switch in the About dialog; off by default with reduced motion) makes the picture sway gently with a soft rainbow tint for
   the first three seconds.
 - **Traffic**: toy cars and red double-deckers follow the drawn roads, walkers hop out of the way, and birds
   circle overhead. The horn scatters them.
