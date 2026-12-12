@@ -1,6 +1,6 @@
 // Fares: a waving passenger by a red pin, then a chequered flag by a green pin. The meter runs while they ride.
 import * as pc from 'playcanvas';
-import { addPart, toonMaterial } from './toon';
+import { addPart, hex, toonMaterial } from './toon';
 import { sphere, cone, standingQuad, groundQuad } from './shapes';
 import { texture, personArt, flagArt, ringArt, PAL } from './art';
 import type { City, CitySheet } from './city';
@@ -13,18 +13,30 @@ export const TARIFF = { start: 40, perKm: 35, night: 0.2 };   // the same as the
 const HELLO = ['До {}, шефе!', 'За {}, ве молам.', 'Брзо до {}, доцнам!', '{}, па ќе ви кажам каде.',
   'До {}, и пуштете малку радио, ај!', 'За {}. Имате ли кусур од илјадарка?', 'До {}, по најкраткиот пат.', 'Шефе, слободен? До {}!'];
 const BYE = ['Фала, шефе! Задржи го кусурот.', 'Најдобар таксист во Скопје!', 'Ајде, со среќа!', 'Еве, и бакшиш!', 'Бев тука побрзо отколку со автобус!'];
+const LATE = ['Доцна сме, ама ајде…', 'Следен пат со автобус.', 'Го испуштив возот, шефе!'];
 const pick = <X>(a: X[]) => a[Math.floor(Math.random() * a.length)];
 
-export interface FareState { phase: 'pickup' | 'ride' | 'pause'; fares: number; total: number; meter: number; target: pc.Vec3 | null; dest: string; km: number }
+export interface FareState { phase: 'pickup' | 'ride' | 'pause'; fares: number; total: number; meter: number; target: pc.Vec3 | null; dest: string; km: number;
+  limit: number; left: number;             // the passenger's patience, seconds: the faster you are, the fatter the tip
+  combo: number; comboLeft: number;        // fares chained without a break; each one pays more
+  shift: 'ready' | 'on' | 'over' | 'free'; shiftLeft: number; best: number }
+
+const SHIFT = 180, COMBO_GAP = 12, BEST_KEY = 'ludo-drive-best';
+/** What a chain of fares multiplies the pay by: ×1, ×1.25, ×1.5 … ×2.5. */
+export const comboMul = (n: number) => Math.min(2.5, 1 + 0.25 * Math.max(0, n - 1));
+export interface Paid { fare: number; tip: number; combo: number; sum: number }
 
 export interface Fares {
   state: FareState;
   update(dt: number, tx: number, tz: number, moved: number, camYaw: number, t: number): void;
+  /** Start a new shift, or keep driving with no clock. */
+  newShift(): void;
+  freeRide(): void;
   destroy(): void;
 }
 
 export function buildFares(device: pc.GraphicsDevice, parent: pc.Entity, city: City,
-  night: () => boolean, startX: number, startZ: number, events: { pickup(line: string): void; dropoff(line: string, fare: number): void }): Fares {
+  night: () => boolean, startX: number, startZ: number, events: { pickup(line: string): void; dropoff(line: string, paid: Paid): void; shiftOver(total: number, fares: number, record: boolean): void }): Fares {
   const root = new pc.Entity('fares'); parent.addChild(root);
   const textures: pc.Texture[] = [], materials: pc.Material[] = [];
   const unlit = (c: HTMLCanvasElement, additive = false) => {
@@ -38,7 +50,7 @@ export function buildFares(device: pc.GraphicsDevice, parent: pc.Entity, city: C
   };
 
   // the pin: an inked ball on an upside-down cone, bobbing
-  const red = toonMaterial('#e0443a', { gloss: 0.6 }), green = toonMaterial('#3fae57', { gloss: 0.6 });
+  const red = toonMaterial('#e0443a', { gloss: 0.6, emissive: hex('#e0443a'), emissiveIntensity: 0.3 }), green = toonMaterial('#3fae57', { gloss: 0.6, emissive: hex('#3fae57'), emissiveIntensity: 0.3 });
   materials.push(red, green);
   const pin = new pc.Entity('pin'); root.addChild(pin);
   const bob = new pc.Entity('bob'); pin.addChild(bob);
@@ -61,8 +73,10 @@ export function buildFares(device: pc.GraphicsDevice, parent: pc.Entity, city: C
   flag.addComponent('render', { meshInstances: [new pc.MeshInstance(standingQuad(device, 2.4, 3.2), unlit(flagArt()))], castShadows: true });
   flag.setLocalPosition(1.8, 0, 0); cut.addChild(flag);
 
-  const st: FareState = { phase: 'pickup', fares: 0, total: 0, meter: 0, target: null, dest: '', km: 0 };
-  let km = 0, pauseT = 0, destSheet: CitySheet | null = null;
+  const st: FareState = { phase: 'pickup', fares: 0, total: 0, meter: 0, target: null, dest: '', km: 0,
+    limit: 0, left: 0, combo: 0, comboLeft: 0, shift: 'ready', shiftLeft: SHIFT, best: 0 };
+  try { st.best = +(localStorage.getItem(BEST_KEY) || 0) || 0; } catch { /* private mode */ }
+  let km = 0, pauseT = 0;
 
   // a road point on a sheet, where that sheet is the one on top
   function roadOn(cs: CitySheet, accept: (p: pc.Vec3) => boolean): pc.Vec3 | null {
@@ -96,7 +110,7 @@ export function buildFares(device: pc.GraphicsDevice, parent: pc.Entity, city: C
     pin.setLocalPosition(p.x, cs.y, p.z);
     st.target = p;
     const isRide = kind === 'ride';
-    destSheet = isRide ? cs : null; st.dest = isRide ? cs.s.name : '';
+    st.dest = isRide ? cs.s.name : '';
     head.render!.meshInstances[0].material = isRide ? green : red;
     tip.render!.meshInstances[0].material = isRide ? green : red;
     person.enabled = !isRide; flag.enabled = isRide;
@@ -108,7 +122,24 @@ export function buildFares(device: pc.GraphicsDevice, parent: pc.Entity, city: C
 
   return {
     state: st,
+    newShift() { st.shift = 'ready'; st.shiftLeft = SHIFT; st.fares = st.total = st.combo = st.comboLeft = 0; },
+    freeRide() { st.shift = 'free'; },
     update(dt, tx, tz, moved, camYaw, t) {
+      if (st.shift === 'over') return;
+      if (st.shift === 'on') {
+        st.shiftLeft = Math.max(0, st.shiftLeft - dt);
+        // time's up; a ride under way may still be finished while the passenger has patience
+        if (st.shiftLeft === 0 && (st.phase !== 'ride' || st.left <= 0)) {
+          if (st.phase === 'ride') { st.phase = 'pickup'; st.meter = 0; place('pickup', tx, tz); }
+          st.shift = 'over';
+          const record = st.total > st.best;
+          if (record) { st.best = st.total; try { localStorage.setItem(BEST_KEY, String(st.total)); } catch { /* private mode */ } }
+          events.shiftOver(st.total, st.fares, record);
+          return;
+        }
+      }
+      if (st.phase === 'ride') st.left = Math.max(0, st.left - dt);
+      else if (st.combo && st.phase === 'pickup') { st.comboLeft -= dt; if (st.comboLeft <= 0) st.combo = 0; }
       if (st.phase === 'pause') {
         pauseT -= dt;
         if (pauseT <= 0) { st.phase = 'pickup'; place('pickup', tx, tz); }
@@ -126,12 +157,16 @@ export function buildFares(device: pc.GraphicsDevice, parent: pc.Entity, city: C
       if (st.phase === 'pickup') {
         st.phase = 'ride'; km = 0; st.meter = fare();
         const to = place('ride', tx, tz);
+        st.limit = st.left = 9 + Math.hypot(st.target!.x - tx, st.target!.z - tz) / 15;
+        if (st.shift === 'ready') { st.shift = 'on'; st.shiftLeft = SHIFT; }
         events.pickup(pick(HELLO).replace('{}', to.s.name));
       } else {
         const f = fare();
-        st.fares++; st.total += f; st.meter = 0;
-        events.dropoff(pick(BYE), f);
-        st.phase = 'pause'; pauseT = 1.2; pin.enabled = false; st.target = null; st.dest = ''; destSheet = null;
+        st.combo++; st.comboLeft = COMBO_GAP;
+        const tip = Math.round(f * 0.6 * st.left / st.limit), sum = Math.round((f + tip) * comboMul(st.combo));
+        st.fares++; st.total += sum; st.meter = 0;
+        events.dropoff(pick(st.left > 0 ? BYE : LATE), { fare: f, tip, combo: st.combo, sum });
+        st.phase = 'pause'; pauseT = 1.2; pin.enabled = false; st.target = null; st.dest = '';
       }
     },
     destroy() {

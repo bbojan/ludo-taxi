@@ -182,19 +182,42 @@ start on the selected sheet.
 - **The look**: the scans are the ground. The taxi is built from rounded toy shapes with felt-tip ink
   outlines and three-band toon shading. Trees over the parks and little houses over the hatched blocks pop up
   as paper cut-outs as you come near and fold flat behind you. Rivers shimmer with drawn squiggles, and the
-  puffs, splashes, coins and skid marks are drawn too. Night shift gives headlights, a glowing roof sign and a
-  dark blue grade.
+  puffs, splashes, coins and skid marks are drawn too.
+  A day lasts about four minutes: dusk turns the paper orange, then come headlights, a glowing roof sign and
+  street lamps that pop up along the roads. It starts by day or at night, as the app is set.
 - **The camera** looks down at an angle from behind the taxi and turns with it. The taxi always points up
   the screen and the map rotates under it.
-- **Controls**: ↑ / `W` gas, ↓ / `S` reverse, ← → / `A` `D` turn (tank style, on the spot too), `Space`
-  horn, `+` / `−` or the wheel / pinch to zoom, `Esc`, × or the browser's Back to leave. On touch screens:
-  pedals.
+- **Controls** (`input.ts`):
+
+  | | Keyboard | Gamepad | Touch |
+  |---|---|---|---|
+  | Gas / reverse | ↑ ↓ or `W` `S` | RT / LT, or d-pad | ▲ ▼ |
+  | Steer (on the spot too) | ← → or `A` `D` | left stick or d-pad | steering wheel |
+  | Turbo | `Shift` | A | 🔥 |
+  | Handbrake, to drift | `Space` | B | Р |
+  | Horn | `H` | X | бип |
+  | Radio: next station / off | `R` | Y | 📻 |
+  | Zoom | `+` `−` or wheel | RB / LB | pinch |
+  | Leave | `Esc`, browser Back | View / Back | × |
+
+- **Turbo** burns a tank that refills by itself, faster while drifting, and gets a top-up from every fare.
+- **Drifts and jumps**: with the handbrake on, the taxi slides on while its nose swings round. A fast run over
+  the edge of a sheet makes it take off. Bumps shake the camera (not with reduced motion) and the gamepad.
+- **Traffic**: toy cars and red double-deckers follow the drawn roads, walkers hop out of the way, and birds
+  circle overhead. The horn scatters them.
 - **What you drive on**: the game reads the colours of the drawing. Yellow roads are fastest, white paper
   and the desk are a bit slower, and the hatched blocks (bumpy, with dust), parks and rivers (splashes) are
   slower still. The edge of the desk is a soft wall.
 - **Fares**: pick up the waving passenger at the red pin. They name another neighbourhood („До Аеродром,
   шефе!“), and you drive to the green flag there while the meter runs, at the taximeter's tariff (40 ден
   start, 35 ден/km, +20 % on night shift). An arrow at the screen edge points to the target.
+- **Shifts**: the first pickup starts a three-minute shift. The faster you deliver, the bigger the tip (up to
+  60 %). Picking up the next passenger within 12 seconds of a drop-off builds a combo, up to ×2.5. The best
+  shift is kept in this browser, and you can also drive on without a clock.
+- **The passenger talks** in speech bubbles, about the city and about your driving. The radio plays three
+  little tunes synthesised in `radio.ts`.
+- **Hidden signatures**: every sheet hides one golden „МБ“, always in the same spot. It glints from afar and
+  stands up when you are near. The ones you find (of 26) are remembered in this browser.
 
 It loads only when someone taps **Вози**: `app.js` imports `game/dist/main.js` (a few hundred bytes), which
 fetches the game and the PlayCanvas engine as one content-hashed chunk (about 350 KB gzipped). The nearest
@@ -367,7 +390,9 @@ Custom events (sent by `track()` in `app.js`, also used by `fun.js`):
 | `game_end` | a guessing game finishes | `score`, `challenge`, `timer`, `beat_challenge` (challenges only) |
 | `challenge_share` | Предизвикај пријател | `score`, `timer` |
 | `game_drive_start` | the 3D game (Вози) opens | `sheet`, `quality` (`high` / `low`) |
-| `game_drive_end` | the 3D game closes | `sheet`, `fares`, `denari`, `seconds` |
+| `game_drive_end` | the 3D game closes | `sheet`, `fares`, `denari` (the current shift), `seconds` |
+| `game_shift_end` | a three-minute shift runs out | `fares`, `denari`, `record` |
+| `game_mark_found` | a hidden „МБ“ is found in the 3D game | `sheet`, `found` |
 
 To see `sheet`, `score` and the others as columns in reports, register them once in GA4 under
 **Admin → Custom definitions → Create custom dimension** (event-scoped; `score`, `km` and `fare` as
@@ -463,7 +488,8 @@ layout.claude.js  snapshot of the automatic alignment, used by the Restore butto
 layout.before-claude.js  your layout just before the automatic alignment
 server.py      local server: serves the folder and saves layout.js (POST /api/layout)
 game/src/      „Вози“, the 3D taxi game in TypeScript (PlayCanvas): game.ts (loop, camera, driving), city.ts
-               (the sheets on the desk), taxi.ts, props.ts, fares.ts, fx.ts, hud.ts, toon.ts, art.ts,
+               (the sheets on the desk), taxi.ts, input.ts, traffic.ts, fares.ts, daynight.ts, collect.ts,
+               talk.ts, radio.ts, props.ts, fx.ts, hud.ts, toon.ts, art.ts,
                surface.ts (reads the drawing's colours), shapes.ts; compiled into game/dist/ (gitignored)
 package.json   the game's build: esbuild, TypeScript, PlayCanvas (npm run build:game / dev:game / typecheck)
 fun.js         the playful extras: Каде, шефе?, the taxi on flights, taximeter, guessing game, secret code (uses window.LudoTaxi from app.js)

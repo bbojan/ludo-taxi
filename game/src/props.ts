@@ -10,7 +10,7 @@ interface Prop { hinge: pc.Entity; fold: pc.Entity; x: number; z: number; a: num
 
 export interface Props {
   update(dt: number, tx: number, tz: number, camYaw: number, t: number): void;
-  setNight(on: boolean): void;
+  setDark(d: number): void;
   readonly count: number;
   destroy(): void;
 }
@@ -81,8 +81,8 @@ export function buildProps(device: pc.GraphicsDevice, parent: pc.Entity, city: C
         p.fold.setLocalEulerAngles(p.a, 0, p.tree ? Math.sin(t * 1.3 + p.seed) * 2.5 : 0);
       }
     },
-    setNight(on) {
-      for (const m of materials) { m.emissiveIntensity = on ? 0.42 : 1; m.update(); }
+    setDark(d) {
+      for (const m of materials) { m.emissiveIntensity = 1 - 0.58 * d; m.update(); }
     },
     destroy() {
       root.destroy();

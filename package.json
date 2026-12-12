@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build:game": "esbuild game/src/main.ts --bundle --splitting --format=esm --target=es2022 --minify --outdir=game/dist --chunk-names=[name]-[hash] --legal-comments=linked",
+    "build:game": "rm -rf game/dist && esbuild game/src/main.ts --bundle --splitting --format=esm --target=es2022 --minify --outdir=game/dist --chunk-names=[name]-[hash] --legal-comments=linked",
     "dev:game": "esbuild game/src/main.ts --bundle --splitting --format=esm --target=es2022 --sourcemap --outdir=game/dist --chunk-names=[name]-[hash] --watch",
     "typecheck": "tsc --noEmit"
   },

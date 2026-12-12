@@ -179,3 +179,52 @@ export function sheetShadowArt(aspect: number): HTMLCanvasElement {
     x.fillStyle = '#000'; x.fillRect(pad - w * 4, pad, w - pad * 2, h - pad * 2);
   });
 }
+
+/** A walker mid-stride, 96×160; `step` swaps the legs. */
+export function walkerArt(seed: number, step: boolean): HTMLCanvasElement {
+  const shirts = ['#e25b45', '#3d7cc9', '#8d5bc7', '#e2884a', '#2f9a7a', '#d84f8a'], shirt = shirts[seed % shirts.length];
+  const hair = ['#3b2a1e', '#c98b3c', '#1d1b18', '#8a8a8a'][seed % 4];
+  return canvas(96, 160, (x) => {
+    x.strokeStyle = PAL.ink; x.lineWidth = 6;
+    const [a, b] = step ? [[30, 152], [64, 150]] : [[42, 154], [54, 154]];
+    x.beginPath(); x.moveTo(44, 112); x.lineTo(a[0], a[1]); x.moveTo(52, 112); x.lineTo(b[0], b[1]); x.stroke();
+    x.beginPath(); x.moveTo(34, 66); x.lineTo(step ? 22 : 30, 104); x.moveTo(62, 66); x.lineTo(step ? 74 : 66, 104); x.stroke();
+    x.fillStyle = shirt; x.beginPath(); x.moveTo(30, 60); x.lineTo(66, 60); x.lineTo(62, 116); x.lineTo(34, 116); x.closePath(); x.fill(); x.stroke();
+    x.fillStyle = '#f2c9a0'; x.beginPath(); x.arc(48, 38, 18, 0, Math.PI * 2); x.fill(); x.stroke();
+    x.fillStyle = hair; x.beginPath(); x.arc(48, 32, 18, Math.PI * 1.05, Math.PI * 1.95); x.fill();
+    x.fillStyle = PAL.ink; x.beginPath(); x.arc(42, 38, 2.6, 0, 7); x.arc(55, 38, 2.6, 0, 7); x.fill();
+  });
+}
+
+/** A felt-tip bird, wings up or down, 96×64. */
+export function birdArt(up: boolean): HTMLCanvasElement {
+  return canvas(96, 64, (x) => {
+    x.strokeStyle = PAL.ink; x.lineWidth = 7;
+    x.beginPath();
+    if (up) { x.moveTo(6, 14); x.quadraticCurveTo(28, 8, 48, 40); x.quadraticCurveTo(68, 8, 90, 14); }
+    else { x.moveTo(8, 46); x.quadraticCurveTo(28, 30, 48, 36); x.quadraticCurveTo(68, 30, 88, 46); }
+    x.stroke();
+    x.fillStyle = PAL.ink; x.beginPath(); x.ellipse(48, 38, 8, 6, 0, 0, 7); x.fill();
+  });
+}
+
+/** The driver's signature as a golden token: „МБ“. */
+export function coinArt(): HTMLCanvasElement {
+  return canvas(128, 128, (x) => {
+    x.fillStyle = '#f7c600'; x.strokeStyle = PAL.ink; x.lineWidth = 8;
+    x.beginPath(); x.arc(64, 64, 56, 0, 7); x.fill(); x.stroke();
+    x.lineWidth = 3; x.strokeStyle = '#b88a00'; x.beginPath(); x.arc(64, 64, 44, 0, 7); x.stroke();
+    x.fillStyle = PAL.ink; x.font = 'italic 900 50px Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText('МБ', 64, 68);
+    x.fillStyle = 'rgba(255,255,255,.75)'; x.beginPath(); x.ellipse(42, 34, 14, 7, -0.6, 0, 7); x.fill();
+  });
+}
+
+/** A speech-bubble-free glow disc for street lamps (additive). */
+export function glowArt(): HTMLCanvasElement {
+  return canvas(128, 128, (x) => {
+    const g = x.createRadialGradient(64, 64, 4, 64, 64, 64);
+    g.addColorStop(0, 'rgba(255,230,150,1)'); g.addColorStop(0.35, 'rgba(255,200,90,.45)'); g.addColorStop(1, 'rgba(255,180,60,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+  });
+}

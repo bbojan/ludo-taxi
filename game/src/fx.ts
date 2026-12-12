@@ -3,13 +3,13 @@ import * as pc from 'playcanvas';
 import { texture, puffArt } from './art';
 import { centredQuad } from './shapes';
 
-export type PuffKind = 'exhaust' | 'dust' | 'splash' | 'spark';
+export type PuffKind = 'exhaust' | 'dust' | 'splash' | 'spark' | 'flame';
 interface P { e: pc.Entity; mi: pc.MeshInstance; pos: pc.Vec3; vel: pc.Vec3; life: number; max: number; size: number; grav: number; alive: boolean }
 
 export interface Fx {
   puff(kind: PuffKind, at: pc.Vec3, vel: pc.Vec3, size?: number, life?: number): void;
   update(dt: number, camRot: pc.Quat): void;
-  setNight(on: boolean): void;
+  setDark(d: number): void;
   destroy(): void;
 }
 
@@ -17,7 +17,7 @@ export function buildFx(device: pc.GraphicsDevice, parent: pc.Entity, poolSize: 
   const root = new pc.Entity('fx'); parent.addChild(root);
   const textures: pc.Texture[] = [];
   const mats = {} as Record<PuffKind, pc.StandardMaterial>;
-  const colours: Record<PuffKind, string> = { exhaust: '#e9e6df', dust: '#d9b98a', splash: '#9fd3f2', spark: '#ffd84a' };
+  const colours: Record<PuffKind, string> = { exhaust: '#e9e6df', dust: '#d9b98a', splash: '#9fd3f2', spark: '#ffd84a', flame: '#ff7a2e' };
   for (const k of Object.keys(colours) as PuffKind[]) {
     const t = texture(device, puffArt(colours[k])); textures.push(t);
     const m = new pc.StandardMaterial();
@@ -55,9 +55,9 @@ export function buildFx(device: pc.GraphicsDevice, parent: pc.Entity, poolSize: 
         p.e.setPosition(p.pos); p.e.setRotation(camRot); p.e.setLocalScale(s, s, s);
       }
     },
-    setNight(on) {
-      for (const m of Object.values(mats)) { m.emissiveIntensity = on ? 0.5 : 1; m.update(); }
-      mats.spark.emissiveIntensity = on ? 2 : 1; mats.spark.update();
+    setDark(d) {
+      for (const m of Object.values(mats)) { m.emissiveIntensity = 1 - 0.5 * d; m.update(); }
+      mats.spark.emissiveIntensity = mats.flame.emissiveIntensity = 1 + d; mats.flame.update(); mats.spark.update();
     },
     destroy() {
       root.destroy();

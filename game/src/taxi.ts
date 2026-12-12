@@ -13,7 +13,7 @@ export interface Taxi {
   wheels: pc.Entity[];    // [front left, front right, rear left, rear right]; spin about X
   steer: pc.Entity[];     // front wheel pivots
   exhaust: pc.Vec3;       // local position of the exhaust pipe
-  setNight(on: boolean): void;
+  setDark(d: number): void;
   destroy(): void;
 }
 
@@ -110,9 +110,10 @@ export function buildTaxi(device: pc.GraphicsDevice, parent: pc.Entity): Taxi {
   return {
     root, body, wheels, steer,
     exhaust: new pc.Vec3(0.6, 0.42, 2.3),
-    setNight(on: boolean) {
+    setDark(d: number) {
+      const on = d > 0.4;                                // the driver switches the lights on at dusk
       lights.forEach(l => { l.enabled = on; });
-      yellow.emissive = on ? hex('#f7c600') : new pc.Color(0, 0, 0); yellow.emissiveIntensity = on ? 0.22 : 0; yellow.update();   // paint still reads as taxi-yellow after dark
+      yellow.emissive = hex('#f7c600'); yellow.emissiveIntensity = 0.22 * d; yellow.update();   // paint still reads as taxi-yellow after dark
       head.emissiveIntensity = on ? 3 : 0.15; head.update();
       tail.emissiveIntensity = on ? 2 : 0.1; tail.update();
       signMat.emissiveIntensity = on ? 2.2 : 0.25; signMat.update();

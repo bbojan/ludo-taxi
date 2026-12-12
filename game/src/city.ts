@@ -31,11 +31,11 @@ export interface City {
   toUV(cs: CitySheet, x: number, z: number): [number, number];
   skid(x: number, z: number, h: number, strength: number): void;
   update(dt: number, tx: number, tz: number): void;
-  setNight(on: boolean): void;
+  setDark(d: number): void;
   destroy(): void;
 }
 
-export async function buildCity(device: pc.GraphicsDevice, parent: pc.Entity, T: LudoTaxi, origin: Sheet, night: boolean): Promise<City> {
+export async function buildCity(device: pc.GraphicsDevice, parent: pc.Entity, T: LudoTaxi, origin: Sheet): Promise<City> {
   const textures: pc.Texture[] = [], materials: pc.Material[] = [];
   const keepT = <X extends pc.Texture>(t: X) => (textures.push(t), t);
   const keepM = <X extends pc.Material>(m: X) => (materials.push(m), m);
@@ -123,7 +123,7 @@ export async function buildCity(device: pc.GraphicsDevice, parent: pc.Entity, T:
   const bounds = { x0: x0 - margin, x1: x1 + margin, z0: z0 - margin, z1: z1 + margin };
 
   // the desk: kraft paper under everything
-  const deskTex = keepT(texture(device, deskArt(night), { repeat: true }));
+  const deskTex = keepT(texture(device, deskArt(false), { repeat: true }));
   const deskMat = keepM(plain(new pc.StandardMaterial()));
   deskMat.diffuseMap = deskTex; deskMat.gloss = 0.1; deskMat.update();
   const span = Math.max(bounds.x1 - bounds.x0, bounds.z1 - bounds.z0) + 1600;
@@ -231,9 +231,9 @@ export async function buildCity(device: pc.GraphicsDevice, parent: pc.Entity, T:
       skidUpload += dt;
       if (skidDirty && skidUpload > 1 / 20) { skidTex.upload(); skidDirty = false; skidUpload = 0; }
     },
-    setNight(on) {
-      deskTex.setSource(deskArt(on));
-      for (const m of waterMats) { m.emissive = on ? new pc.Color(0.5, 0.65, 1) : new pc.Color(0.85, 0.95, 1); m.update(); }
+    setDark(d) {
+      deskMat.diffuse = new pc.Color(1 - 0.5 * d, 1 - 0.52 * d, 1 - 0.4 * d); deskMat.update();
+      for (const m of waterMats) { m.emissive = new pc.Color(0.85 - 0.35 * d, 0.95 - 0.3 * d, 1); m.update(); }
     },
     destroy() {
       destroyed = true;
