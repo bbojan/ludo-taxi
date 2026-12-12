@@ -22,6 +22,8 @@ export interface LudoTaxi {
   track(name: string, params?: Record<string, unknown>): void;
   sfx: Sfx;
   readonly night: boolean;
+  /** Saved settings; `trip`: the mushroom's colour effect (a switch in the About dialog). */
+  prefs: { trip: boolean };
   sheets: Sheet[];
   /** The main map's placement of a sheet: Web Mercator pixels at zoom 16, rotation in radians (clockwise). */
   sheetGeom(s: Sheet): { x: number; y: number; w: number; h: number; r: number };

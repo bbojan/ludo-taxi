@@ -3,9 +3,9 @@
 
 import type { TouchInput } from './input';
 
-export interface Chips { shift: string; urgent: boolean; combo: string; marks: string; clock: string; radio: boolean }
+export interface Chips { shift: string; urgent: boolean; combo: string; big: string; marks: string; clock: string; radio: boolean }
 export interface Summary { total: number; fares: number; best: number; record: boolean }
-export interface HudActions { close(): void; honk(): void; radio(): void; newShift(): void; freeRide(): void }
+export interface HudActions { close(): void; honk(): void; jump(): void; radio(): void; newShift(): void; freeRide(): void }
 
 export interface Hud {
   el: HTMLElement;
@@ -43,7 +43,7 @@ export function buildHud(num: string, name: string, touch: TouchInput, act: HudA
   const status = h('div', 'drive-status');
   const chipsEl = h('div', 'drive-chips');
   const chip = (cls: string) => { const c = h('span', `drive-chip ${cls}`); chipsEl.appendChild(c); return c; };
-  const shiftEl = chip('shift'), comboEl = chip('combo'), marksEl = chip('marks'), clockEl = chip('clock');
+  const shiftEl = chip('shift'), comboEl = chip('combo'), bigEl = chip('big'), marksEl = chip('marks'), clockEl = chip('clock');
   marksEl.title = 'Најдени потписи „МБ“';
   const radioEl = h('button', 'drive-chip radio', '📻'); radioEl.setAttribute('aria-label', 'Радио (R)'); radioEl.setAttribute('aria-pressed', 'false');
   radioEl.onclick = () => { act.radio(); radioEl.blur(); };
@@ -54,11 +54,11 @@ export function buildHud(num: string, name: string, touch: TouchInput, act: HudA
 
   // touch pedals (shown on touch screens by CSS)
   const pads = h('div', 'drive-pads');
-  const btn = (c: 'gas' | 'reverse' | 'turbo' | 'handbrake' | 'honk', label: string, cls: string, title = label) => {
+  const btn = (c: 'gas' | 'reverse' | 'turbo' | 'handbrake' | 'honk' | 'jump', label: string, cls: string, title = label) => {
     const b = h('button', `drive-pad ${cls}`, label);
     b.setAttribute('aria-label', title);
-    b.addEventListener('pointerdown', e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch { /* synthetic events */ } b.classList.add('down'); if (c === 'honk') act.honk(); else touch[c] = true; });
-    const up = () => { b.classList.remove('down'); if (c !== 'honk') touch[c] = false; };
+    b.addEventListener('pointerdown', e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch { /* synthetic events */ } b.classList.add('down'); if (c === 'honk' || c === 'jump') act[c](); else touch[c] = true; });
+    const up = () => { b.classList.remove('down'); if (c !== 'honk' && c !== 'jump') touch[c] = false; };
     b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
     b.addEventListener('contextmenu', e => e.preventDefault());
     return b;
@@ -101,7 +101,7 @@ export function buildHud(num: string, name: string, touch: TouchInput, act: HudA
   wheel.addEventListener('pointerup', release); wheel.addEventListener('pointercancel', release); wheel.addEventListener('lostpointercapture', release);
   left.append(wheel);
   const turboBtn = btn('turbo', '🔥', 'turbo', 'Турбо');
-  right.append(btn('honk', 'бип', 'honk', 'Сирена'), btn('handbrake', 'Р', 'hand', 'Рачна: дрифт'), turboBtn, btn('reverse', '▼', 'brake', 'Кочи и назад'), btn('gas', '▲', 'gas', 'Гас'));
+  right.append(btn('honk', 'бип', 'honk', 'Сирена'), btn('handbrake', 'Р', 'hand', 'Рачна: дрифт'), turboBtn, btn('jump', '⤴', 'jump', 'Скок'), btn('reverse', '▼', 'brake', 'Кочи и назад'), btn('gas', '▲', 'gas', 'Гас'));
   pads.append(left, right);
 
   // the end of a shift
@@ -115,7 +115,7 @@ export function buildHud(num: string, name: string, touch: TouchInput, act: HudA
   document.body.appendChild(el);
 
   const put = (e: HTMLElement, text: string) => { if (e.textContent !== text) { e.textContent = text; e.style.display = text ? '' : 'none'; } };
-  [shiftEl, comboEl].forEach(e => { e.style.display = 'none'; });
+  [shiftEl, comboEl, bigEl].forEach(e => { e.style.display = 'none'; });
   let lastMeter = '', lastTurbo = -1, open = false;
   return {
     el, canvasHost,
@@ -143,7 +143,7 @@ export function buildHud(num: string, name: string, touch: TouchInput, act: HudA
       put(shiftEl, c.shift); shiftEl.classList.toggle('urgent', c.urgent);
       const was = comboEl.textContent!.split(' · ')[0]; put(comboEl, c.combo);
       if (c.combo.split(' · ')[0] !== was) { comboEl.classList.remove('pop'); void comboEl.offsetWidth; comboEl.classList.add('pop'); }   // not on every tick of its countdown
-      put(marksEl, c.marks); put(clockEl, c.clock);
+      put(bigEl, c.big); put(marksEl, c.marks); put(clockEl, c.clock);
       if (radioEl.classList.contains('on') !== c.radio) { radioEl.classList.toggle('on', c.radio); radioEl.setAttribute('aria-pressed', String(c.radio)); }
     },
     turbo(level, burning) {

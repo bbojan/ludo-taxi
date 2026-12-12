@@ -17,6 +17,8 @@ const SONGS: Song[] = [
 
 export interface Radio {
   next(): string;              // switch station; returns the new station's name ('' = off)
+  /** A quick run of notes: up when the taxi grows, down when it shrinks back. */
+  power(up: boolean): void;
   squeal(level: number): void; // tyre squeal while drifting, 0..1
   readonly on: boolean;
   destroy(): void;
@@ -73,6 +75,10 @@ export function buildRadio(): Radio {
       station = station + 1 >= SONGS.length ? -1 : station + 1;
       if (station >= 0) { ctx(); step = 0; nextT = 0; if (!timer) timer = window.setInterval(tick, 60); tick(); }
       return station >= 0 ? SONGS[station].name : '';
+    },
+    power(up) {
+      const a = ctx(), run = [0, 3, 7, 10, 14, 19];
+      (up ? run : run.reverse()).forEach((n, i) => note(hz(62 + n), a.currentTime + i * 0.055, 0.14, 'square', 0.3));
     },
     squeal(level) {
       if (level <= 0.02 && !sq) return;

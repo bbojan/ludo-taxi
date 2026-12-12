@@ -195,14 +195,22 @@ start on the selected sheet.
   | Steer (on the spot too) | ← → or `A` `D` | left stick or d-pad | steering wheel |
   | Turbo | `Shift` | A | 🔥 |
   | Handbrake, to drift | `Space` | B | Р |
+  | Jump | `J` | RB | ⤴ |
   | Horn | `H` | X | бип |
   | Radio: next station / off | `R` | Y | 📻 |
-  | Zoom | `+` `−` or wheel | RB / LB | pinch |
+  | Zoom | `+` `−` or wheel | right stick up / down | pinch |
   | Leave | `Esc`, browser Back | View / Back | × |
 
 - **Turbo** burns a tank that refills by itself, faster while drifting, and gets a top-up from every fare.
 - **Drifts and jumps**: with the handbrake on, the taxi slides on while its nose swings round. A fast run over
-  the edge of a sheet makes it take off. Bumps shake the camera (not with reduced motion) and the gamepad.
+  the edge of a sheet makes it take off, and the jump button does it anywhere: over a car, or over a bus with
+  the turbo burning. Bumps shake the camera (not with reduced motion) and the gamepad.
+- **Mushrooms**: two red toadstools grow on the roads near you. Drive into one and the taxi is twice as big for
+  12 seconds and 1.5 times as fast, with the turbo multiplying on top of that. A giant taxi knocks cars into
+  the air instead of bouncing off them. The driver shouts “It’s-a me, Mario!” in a
+  speech bubble. The taxi flickers for the last two seconds before it shrinks. An optional shader (`trip.ts`,
+  off by default, switched on in the About dialog) makes the picture sway gently with a soft rainbow tint for
+  the first three seconds.
 - **Traffic**: toy cars and red double-deckers follow the drawn roads, walkers hop out of the way, and birds
   circle overhead. The horn scatters them.
 - **Overlapping sheets** restack as you drive: the sheet that shows the roads around the taxi best fades in on
@@ -397,6 +405,7 @@ Custom events (sent by `track()` in `app.js`, also used by `fun.js`):
 | `game_drive_start` | the 3D game (Вози) opens | `sheet`, `quality` (`high` / `low`) |
 | `game_drive_end` | the 3D game closes | `sheet`, `fares`, `denari` (the current shift), `seconds` |
 | `game_shift_end` | a three-minute shift runs out | `fares`, `denari`, `record` |
+| `game_mushroom` | the taxi eats a mushroom in the 3D game | `sheet` |
 | `game_mark_found` | a hidden „МБ“ is found in the 3D game | `sheet`, `found` |
 
 To see `sheet`, `score` and the others as columns in reports, register them once in GA4 under
@@ -494,7 +503,7 @@ layout.before-claude.js  your layout just before the automatic alignment
 server.py      local server: serves the folder and saves layout.js (POST /api/layout)
 game/src/      „Вози“, the 3D taxi game in TypeScript (PlayCanvas): game.ts (loop, camera, driving), city.ts
                (the sheets on the desk), taxi.ts, input.ts, traffic.ts, fares.ts, daynight.ts, collect.ts,
-               talk.ts, radio.ts, props.ts, fx.ts, hud.ts, toon.ts, art.ts,
+               mushroom.ts, trip.ts, talk.ts, radio.ts, props.ts, fx.ts, hud.ts, toon.ts, art.ts,
                surface.ts (reads the drawing's colours), shapes.ts; compiled into game/dist/ (gitignored)
 package.json   the game's build: esbuild, TypeScript, PlayCanvas (npm run build:game / dev:game / typecheck)
 fun.js         the playful extras: Каде, шефе?, the taxi on flights, taximeter, guessing game, secret code (uses window.LudoTaxi from app.js)

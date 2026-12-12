@@ -27,7 +27,7 @@
   const DEFAULT_BASE_STRENGTH = 0.45, DEFAULT_SHEET_ALPHA = 0.4;
   const EDIT_OTHERS_ALPHA = 0.05;
   let tempSelectedAlpha = 1;    // edit mode only, for checking alignment; back to 100% on every selection change
-  const prefs = Object.assign({ base: true, baseStrength: DEFAULT_BASE_STRENGTH, sheetAlpha: DEFAULT_SHEET_ALPHA, labels: true, numbers: false, night: 'auto', taxi: true }, JSON.parse(localStorage.getItem(PREFS_KEY) || '{}'));
+  const prefs = Object.assign({ base: true, baseStrength: DEFAULT_BASE_STRENGTH, sheetAlpha: DEFAULT_SHEET_ALPHA, labels: true, numbers: false, night: 'auto', taxi: true, trip: false }, JSON.parse(localStorage.getItem(PREFS_KEY) || '{}'));
   let editMode = false;
   // Creator tools (Edit layout, restore/export, size/rotation/opacity sliders) only with ?edit in the URL.
   // Editing is switched OFF for now (the owner will say when to bring it back).
@@ -743,6 +743,8 @@
   const applyNumbers = () => document.body.classList.toggle('hide-nums', !prefs.numbers);
   $('taxiToggle').checked = prefs.taxi;
   $('taxiToggle').onchange = e => { prefs.taxi = e.target.checked; savePrefs(); };
+  $('tripToggle').checked = prefs.trip;
+  $('tripToggle').onchange = e => { prefs.trip = e.target.checked; savePrefs(); };   // the 3D game reads it when a mushroom is taken
   $('numbersToggle').checked = prefs.numbers;
   applyNumbers();
   $('numbersToggle').onchange = e => { prefs.numbers = e.target.checked; savePrefs(); applyNumbers(); requestRender(); };

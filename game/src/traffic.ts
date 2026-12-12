@@ -12,7 +12,7 @@ const CAR_COLOURS = ['#e0443a', '#3d7cc9', '#2f9a7a', '#f2f0ea', '#8d5bc7', '#e2
 const SPAWN_MIN = 45, SPAWN_MAX = 120, DESPAWN = 160;
 
 interface Vehicle { e: pc.Entity; body: pc.Entity; wheels: pc.Entity[]; bus: boolean; x: number; z: number; h: number; v: number; vmax: number;
-  y: number; life: number; pop: number; spin: number; hitT: number; lost: number; wheelA: number; turnBias: number; honkT: number }
+  y: number; life: number; pop: number; spin: number; hop: number; hopV: number; hitT: number; lost: number; wheelA: number; turnBias: number; honkT: number }
 interface Walker { e: pc.Entity; mi: pc.MeshInstance; mats: pc.Material[]; x: number; z: number; h: number; y: number; hop: number; hopV: number; pop: number; t: number; dodge: number }
 interface Bird { e: pc.Entity; mi: pc.MeshInstance; flock: Flock; off: number; r: number }
 interface Flock { cx: number; cz: number; y: number; a: number; speed: number; scatter: number; dir: number }
@@ -20,7 +20,8 @@ interface Flock { cx: number; cz: number; y: number; a: number; speed: number; s
 export interface Collision { x: number; z: number; nx: number; nz: number; bus: boolean }
 
 export interface Traffic {
-  update(dt: number, tx: number, tz: number, tv: number, air: number, camYaw: number, camRot: pc.Quat, t: number): Collision | null;
+  /** `size` is the taxi's scale: a giant one sends cars flying instead of bouncing off. */
+  update(dt: number, tx: number, tz: number, tv: number, air: number, size: number, camYaw: number, camRot: pc.Quat, t: number): Collision | null;
   honk(x: number, z: number): void;
   setDark(d: number): void;
   readonly counts: { cars: number; walkers: number; birds: number };
@@ -80,7 +81,7 @@ export function buildTraffic(device: pc.GraphicsDevice, parent: pc.Entity, city:
       }
     }
     e.enabled = false;
-    return { e, body, wheels, bus, x: 0, z: 0, h: 0, v: 0, vmax: bus ? 11 : 13 + Math.random() * 5, y: 0, life: 0, pop: 0, spin: 0, hitT: 0, lost: 0, wheelA: 0, turnBias: Math.random() < 0.5 ? -1 : 1, honkT: 0 };
+    return { e, body, wheels, bus, x: 0, z: 0, h: 0, v: 0, vmax: bus ? 11 : 13 + Math.random() * 5, y: 0, life: 0, pop: 0, spin: 0, hop: 0, hopV: 0, hitT: 0, lost: 0, wheelA: 0, turnBias: Math.random() < 0.5 ? -1 : 1, honkT: 0 };
   }
   const vehicles: Vehicle[] = [];
   for (let i = 0; i < MAX_CARS; i++) vehicles.push(makeVehicle(i % 5 === 0));
@@ -177,7 +178,7 @@ export function buildTraffic(device: pc.GraphicsDevice, parent: pc.Entity, city:
       lampR.emissiveIntensity = on ? 1.6 : 0.1; lampR.update();
       glass.emissiveIntensity = on ? 0.9 : 0; glass.update();       // lit windows
     },
-    update(dt, tx, tz, tv, air, camYaw, camRot, t) {
+    update(dt, tx, tz, tv, air, size, camYaw, camRot, t) {
       let hit: Collision | null = null;
       spawnT -= dt;
       const doSpawn = spawnT <= 0;
@@ -218,21 +219,24 @@ export function buildTraffic(device: pc.GraphicsDevice, parent: pc.Entity, city:
         c.x += mx * c.v * dt; c.z += mz * c.v * dt;
         c.y += (groundAt(c.x, c.z) - c.y) * Math.min(1, dt * 10);
         // bump with the taxi
-        const rad = c.bus ? 4.2 : 3.1;
+        const rad = (c.bus ? 4.2 : 3.1) + (size - 1) * 1.6;
         if (dTaxi < rad && c.hitT <= 0 && air < (c.bus ? 3.4 : 1.6)) {
           c.hitT = 1; c.spin = 0.7;
           const nx = (tx - c.x) / (dTaxi || 1), nz = (tz - c.z) / (dTaxi || 1);
           hit = { x: (tx + c.x) / 2, z: (tz + c.z) / 2, nx, nz, bus: c.bus };
-          c.x -= nx * 1.5; c.z -= nz * 1.5;
+          const fling = size > 1.4 ? 4 : 1.5;
+          c.x -= nx * fling; c.z -= nz * fling;
+          if (size > 1.4) { c.hopV = c.bus ? 9 : 15; c.spin = 1.1; }
           if (Math.random() < 0.7) setTimeout(() => { if (!dead) sfx.honk(); }, 150);
         }
         if (c.spin > 0) { c.spin -= dt; c.h += dt * 9 * c.turnBias; }
+        if (c.hopV || c.hop) { c.hopV -= 30 * dt; c.hop += c.hopV * dt; if (c.hop <= 0) c.hop = c.hopV = 0; }
         // pop in and out like a cut-out stood up
         const far = dTaxi > DESPAWN || c.lost > 2.5;
         c.pop = Math.max(0, Math.min(1, c.pop + (far ? -dt * 3 : dt * 3)));
         if (far && c.pop <= 0) { c.e.enabled = false; continue; }
         const s = c.pop < 1 ? Math.sin(c.pop * Math.PI * 0.5) * (1 + 0.15 * Math.sin(c.pop * Math.PI)) : 1;
-        c.e.setLocalPosition(c.x, c.y, c.z);
+        c.e.setLocalPosition(c.x, c.y + c.hop, c.z);
         c.e.setLocalEulerAngles(0, -c.h * 180 / Math.PI, 0);
         c.e.setLocalScale(s, s, s);
         c.body.setLocalPosition(0, Math.abs(Math.sin(t * 9 + c.vmax)) * 0.06 * (c.v / c.vmax), 0);

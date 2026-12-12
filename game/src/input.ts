@@ -12,7 +12,7 @@ export interface DriveInput {
   handbrake: boolean;
 }
 
-export type Edge = 'honk' | 'radio' | 'exit' | 'zoomIn' | 'zoomOut' | 'confirm';
+export type Edge = 'honk' | 'radio' | 'exit' | 'zoomIn' | 'zoomOut' | 'confirm' | 'jump';
 
 const KEYMAP: Record<string, keyof typeof keyState> = {
   ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
@@ -45,6 +45,7 @@ export function buildInput(onGamepad: (name: string | null) => void): Input {
       else if (!e.repeat) {
         if (e.key === 'Escape') { e.preventDefault(); pending.push('exit'); }
         else if (e.code === 'KeyH') pending.push('honk');
+        else if (e.code === 'KeyJ') pending.push('jump');
         else if (e.code === 'KeyR') pending.push('radio');
         else if (e.key === '+' || e.key === '=') pending.push('zoomIn');
         else if (e.key === '-' || e.key === '_') pending.push('zoomOut');
@@ -56,9 +57,11 @@ export function buildInput(onGamepad: (name: string | null) => void): Input {
   window.addEventListener('keyup', onKey, true);
 
   // gamepads (standard mapping): RT gas, LT brake/reverse, left stick or d-pad steer,
-  // A turbo, B handbrake, X horn, Y radio, Back/View exit, LB/RB zoom
+  // A turbo, B handbrake, X horn, Y radio, RB jump, Back/View exit,
+  // right stick up/down zoom
   let padName: string | null = null;
   const prevButtons: boolean[] = [];
+  let prevZoom = 0;
   const onConnect = () => poll();
   window.addEventListener('gamepadconnected', onConnect);
   window.addEventListener('gamepaddisconnected', onConnect);
@@ -96,8 +99,11 @@ export function buildInput(onGamepad: (name: string | null) => void): Input {
         if (dpad) steer = dpad;
         turbo = turbo || btn(g, 0);
         handbrake = handbrake || btn(g, 1);
-        const edges: [number, Edge][] = [[0, 'confirm'], [2, 'honk'], [3, 'radio'], [8, 'exit'], [4, 'zoomOut'], [5, 'zoomIn']];
+        const edges: [number, Edge][] = [[0, 'confirm'], [2, 'honk'], [3, 'radio'], [8, 'exit'], [5, 'jump']];
         for (const [i, e] of edges) { const b = btn(g, i); if (b && !prevButtons[i]) pending.push(e); prevButtons[i] = b; }
+        const ry = g.axes[3] ?? 0, zoom = ry < -0.6 ? -1 : ry > 0.6 ? 1 : 0;      // one step per flick
+        if (zoom && zoom !== prevZoom) pending.push(zoom < 0 ? 'zoomIn' : 'zoomOut');
+        prevZoom = zoom;
       }
       return { throttle, reverse, steer: Math.max(-1, Math.min(1, steer)), analogSteer, turbo, handbrake };
     },

@@ -12,6 +12,8 @@ import { buildFares, comboMul } from './fares';
 import { buildTraffic } from './traffic';
 import { buildCollect } from './collect';
 import { buildLamps, darkness, clock, DAY } from './daynight';
+import { buildMushrooms } from './mushroom';
+import { buildTrip } from './trip';
 import { buildTalk } from './talk';
 import { buildRadio } from './radio';
 import { SPEED_MUL, SURFACE_NAMES, ROAD, WATER, PARK, BLOCK, type Surface } from './surface';
@@ -21,6 +23,7 @@ const SPEED = 26, REVERSE = 11, TURN = 2.5;        // world units / s (1 unit = 
 const PITCH = 42 * Math.PI / 180;                    // camera pitch: iso-ish
 const TURBO_MUL = 1.7, TURBO_BURN = 2.6, TURBO_FILL = 9;   // turbo: speed factor, seconds of fire, seconds to refill by itself
 const GRAVITY = 30;
+const BIG_TIME = 12, BIG_SIZE = 2, BIG_PACE = 1.5, TRIP_TIME = 3;             // a mushroom: seconds, scale, speed factor (turbo multiplies on top)
 
 type Tier = 'high' | 'low';
 function pickTier(): Tier {
@@ -40,11 +43,11 @@ export async function startGame(opts: StartOptions): Promise<{ stop(): void }> {
   const night = () => dark > 0.5;
 
   // ---------- DOM, input ----------
-  const input = buildInput(name => { if (name) T.toast(`🎮 ${name} · RT гас · LT назад · A турбо · B рачна · X сирена · Y радио`); });
+  const input = buildInput(name => { if (name) T.toast(`🎮 ${name} · RT гас · LT назад · A турбо · B рачна · RB скок · X сирена · Y радио`); });
   const radio = buildRadio();
   let stopped = false;
   const hud = buildHud(sheet.id, sheet.name, input.touch, {
-    close: () => stop(true), honk: () => honk(), radio: () => tuneRadio(),
+    close: () => stop(true), honk: () => honk(), jump: () => jump(), radio: () => tuneRadio(),
     newShift: () => { fares.newShift(); hud.summary(null); }, freeRide: () => { fares.freeRide(); hud.summary(null); },
   });
   const tuneRadio = () => { const name = radio.next(); T.toast(name ? `📻 ${name}` : '📻 Радиото е исклучено'); };
@@ -121,6 +124,9 @@ export async function startGame(opts: StartOptions): Promise<{ stop(): void }> {
   const fx = buildFx(device, scene, tier === 'high' ? 110 : 50);
   const traffic = buildTraffic(device, scene, city, tier, T.sfx);
   const lamps = buildLamps(device, scene, city, tier === 'high' ? 16 : 8);
+  const mushrooms = buildMushrooms(device, scene, city);
+  const trip = buildTrip(canvas);
+  app.on('frameend', () => trip.draw());
   const talk = buildTalk(hud.el);
   const burst = (n: number, up = 7) => { for (let i = 0; i < n; i++) fx.puff('spark', new pc.Vec3(pos.x, posY + 1.5, pos.z), new pc.Vec3((Math.random() - 0.5) * 10, up + Math.random() * 6, (Math.random() - 0.5) * 10), 0.9, 0.9); };
   const [su, sv] = here.surf.random(ROAD, (u, v) => {
@@ -181,6 +187,8 @@ export async function startGame(opts: StartOptions): Promise<{ stop(): void }> {
   let puffT = 0, honkT = 0, bumpT = 0, time = 0, surface: Surface = ROAD;
   let frames = 0, slowFrames = 0;
   let turbo = 1, burning = false, empty = false, flameT = 0;      // the turbo tank 0..1; an empty one must refill a bit before it lights again
+  let bigSaid = true;                                       // the passenger's remark comes after the driver's shout
+  let bigT = 0, size = 1, sizeV = 0;                        // seconds left as a giant, and the taxi's (springy) scale
   let course = 0, drift = 0;                                // the way the taxi slides (its heading chases it), seconds of drifting
   let air = 0, airV = 0, jumpT = 0, lastUnder = city.at(start.x, start.z);
   let shake = 0, awayT = 0, lastKm = 0, hitT = -9;
@@ -189,6 +197,13 @@ export async function startGame(opts: StartOptions): Promise<{ stop(): void }> {
   const tmpQ = new pc.Quat();
 
   function honk() { if (time - honkT > 0.35) { honkT = time; T.sfx.honk(); traffic.honk(pos.x, pos.z); } }
+  // a hop from the ground at any speed: high enough to clear a car, and with the turbo burning, a bus
+  function jump() {
+    if (air > 0 || airV || hud.summaryOpen) return;
+    jumpT = time; airV = burning ? 15.5 : 12; liftV += 3;
+    T.sfx.backfire(); input.rumble(0.3, 90); talk.say('jump');
+    for (let i = 0; i < 5; i++) fx.puff('dust', new pc.Vec3(pos.x, posY + 0.3, pos.z), new pc.Vec3((Math.random() - 0.5) * 9, 2, (Math.random() - 0.5) * 9));
+  }
   const bump = (k: number, ms = 180) => { shake = Math.max(shake, k); input.rumble(Math.min(1, k), ms); };
 
   // ---------- zoom: wheel, pinch (keys and gamepad come through input.ts) ----------
@@ -236,6 +251,7 @@ export async function startGame(opts: StartOptions): Promise<{ stop(): void }> {
     for (const e of input.edges()) {
       if (e === 'exit') { setTimeout(() => stop(true)); return; }   // not in the middle of a frame
       else if (e === 'honk') honk();
+      else if (e === 'jump') jump();
       else if (e === 'radio') tuneRadio();
       else if (e === 'zoomIn') dist = clamp(dist / 1.2, 34, 150);
       else if (e === 'zoomOut') dist = clamp(dist * 1.2, 34, 150);
@@ -259,7 +275,9 @@ export async function startGame(opts: StartOptions): Promise<{ stop(): void }> {
     if (burning && !wasBurning) { T.sfx.backfire(); bump(0.35, 250); talk.say('turbo'); }
     const inAir = air > 0.05, hand = inp.handbrake && !inAir;
     const push = burning ? Math.max(inp.throttle, 1) : inp.throttle;
-    const want = push ? push * SPEED * (burning ? TURBO_MUL * Math.max(0.6, sm) : sm) * (hand ? 0.8 : 1) : inp.reverse ? -inp.reverse * REVERSE * sm : 0;
+    // a mushroom makes everything faster; the turbo multiplies on top of that
+    const pace = bigT > 0 ? BIG_PACE : 1;
+    const want = pace * (push ? push * SPEED * (burning ? TURBO_MUL * Math.max(0.6, sm) : sm) * (hand ? 0.8 : 1) : inp.reverse ? -inp.reverse * REVERSE * sm : 0);
     const vPrev = v;
     if (!inAir) v += (want - v) * Math.min(1, dt * (burning ? 4.5 : hand && !push ? 1.6 : want ? 2.2 : 3.4));
     if (Math.abs(v) < 0.05 && !want) v = 0;
@@ -304,6 +322,11 @@ export async function startGame(opts: StartOptions): Promise<{ stop(): void }> {
         for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; fx.puff('dust', new pc.Vec3(pos.x + Math.cos(a) * 1.6, posY + 0.3, pos.z + Math.sin(a) * 1.6), new pc.Vec3(Math.cos(a) * 7, 2.5, Math.sin(a) * 7), 1.2); }
       }
     }
+    trip.update(dt);
+    if (bigT > 0) { bigT = Math.max(0, bigT - dt); if (!bigT) radio.power(false); }
+    // springs up to double size; for the last two seconds it flickers as a warning
+    const sizeWant = bigT <= 0 ? 1 : bigT < 2 && Math.floor(bigT * 6) % 2 ? BIG_SIZE * 0.82 : BIG_SIZE;
+    sizeV += ((sizeWant - size) * 130 - sizeV * 13) * dt; size += sizeV * dt;
     const accel = (v - vPrev) / Math.max(dt, 1e-3);
 
     // springs: lean into turns, nose up when accelerating, bounce on rough ground
@@ -313,9 +336,10 @@ export async function startGame(opts: StartOptions): Promise<{ stop(): void }> {
     roll += (turn * speed01 * Math.sign(v || 1) * 7 - roll) * Math.min(1, dt * 8);
     pitch += (clamp(accel * 0.35, -7, 7) - pitch) * Math.min(1, dt * 6);
     steerA += (-turn * 24 - steerA) * Math.min(1, dt * 12);
-    wheelA -= v * dt / WHEEL_R;
+    wheelA -= v * dt / (WHEEL_R * size);
 
     taxi.root.setLocalPosition(pos.x, posY + air, pos.z);
+    taxi.root.setLocalScale(size, size, size);
     taxi.root.setLocalEulerAngles(0, -h * 180 / Math.PI, 0);
     taxi.body.setLocalPosition(0, Math.max(-0.12, lift * 0.25), 0);
     taxi.body.setLocalEulerAngles(pitch + clamp(airV * 0.9, -12, 12), 0, roll + (rough ? (Math.random() - 0.5) * 1.6 * speed01 : 0));
@@ -361,7 +385,8 @@ export async function startGame(opts: StartOptions): Promise<{ stop(): void }> {
     const lead = clamp(v, -REVERSE, SPEED * 1.4) * 0.32;
     cam.camera!.fov += ((burning ? 31 : 25) - cam.camera!.fov) * Math.min(1, dt * (burning ? 5 : 3));     // turbo widens the view
     look.set(pos.x + f.x * lead, posY + 1.2 + air * 0.35, pos.z + f.z * lead);
-    camPos.set(look.x - Math.sin(camYaw) * dist * Math.cos(PITCH), look.y + dist * Math.sin(PITCH), look.z + Math.cos(camYaw) * dist * Math.cos(PITCH));
+    const far = dist * (1 + (size - 1) * 0.3);                // step back a little for the giant
+    camPos.set(look.x - Math.sin(camYaw) * far * Math.cos(PITCH), look.y + far * Math.sin(PITCH), look.z + Math.cos(camYaw) * far * Math.cos(PITCH));
     cam.setPosition(camPos);
     cam.lookAt(look);
     shake *= Math.exp(-dt * 6);
@@ -371,12 +396,18 @@ export async function startGame(opts: StartOptions): Promise<{ stop(): void }> {
     city.update(dt, pos.x, pos.z);
     props.update(dt, pos.x, pos.z, camYaw, time);
     fares.update(dt, pos.x, pos.z, moved, camYaw, time);
-    const hit = traffic.update(dt, pos.x, pos.z, v, air, camYaw, tmpQ, time);
+    const hit = traffic.update(dt, pos.x, pos.z, v, air, size, camYaw, tmpQ, time);
     if (hit) {
       hitT = time;
-      pos.x += hit.nx * 1.2; pos.z += hit.nz * 1.2; v *= -0.35; liftV += 4;
+      if (size > 1.4) v *= 0.9;                              // the giant ploughs on
+      else { pos.x += hit.nx * 1.2; pos.z += hit.nz * 1.2; v *= -0.35; liftV += 4; }
       bump(hit.bus ? 1 : 0.8, 260); T.sfx.backfire(); talk.say(hit.bus ? 'bus' : 'crash');
       for (let i = 0; i < 8; i++) fx.puff(i % 2 ? 'spark' : 'dust', new pc.Vec3(hit.x, posY + 1, hit.z), new pc.Vec3((Math.random() - 0.5) * 12, 4 + Math.random() * 5, (Math.random() - 0.5) * 12), 1);
+    }
+    if (mushrooms.update(dt, pos.x, pos.z, 2.6 + size, time)) {
+      bigT = BIG_TIME; if (T.prefs.trip) trip.start(TRIP_TIME); radio.power(true); bump(0.5, 300); burst(18, 8); talk.shout('It’s-a me, Mario!'); bigSaid = false;
+      T.track('game_mushroom', { sheet: under ? under.s.name : '' });
+      T.toast(`🍄 Џиновско такси! ${BIG_TIME} секунди`);
     }
     collect.update(dt, pos.x, pos.z, camYaw, time);
     lamps.update(dt, pos.x, pos.z, dark, tmpQ);
@@ -394,11 +425,12 @@ export async function startGame(opts: StartOptions): Promise<{ stop(): void }> {
     const secs = Math.ceil(st.shiftLeft);
     hud.chips({
       shift: st.shift === 'on' ? `⏱ ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` : '', urgent: st.shift === 'on' && secs <= 20,
-      combo: st.combo && st.shift !== 'over' ? `⚡ ×${comboMul(st.combo + 1)}${st.phase === 'pickup' ? ` · ${Math.ceil(st.comboLeft)} с` : ''}` : '', marks: `✍️ ${collect.found}/${collect.total}`,
+      combo: st.combo && st.shift !== 'over' ? `⚡ ×${comboMul(st.combo + 1)}${st.phase === 'pickup' ? ` · ${Math.ceil(st.comboLeft)} с` : ''}` : '', big: bigT > 0 ? `🍄 ${Math.ceil(bigT)} с` : '', marks: `✍️ ${collect.found}/${collect.total}`,
       clock: `${dark > 0.5 ? '🌙' : '☀️'} ${clock(phase)}`, radio: radio.on,
     });
     // what the passenger makes of all this
     if (riding && !parked) {
+      if (!bigSaid && bigT < BIG_TIME - 3) { bigSaid = true; talk.say('big'); }
       awayT = st.km > lastKm + 1e-4 && speed01 > 0.3 ? awayT + dt : 0;
       if (awayT > 4) { if (talk.say('wrong')) awayT = 0; }
       else if (st.left <= 0) talk.say('late');
@@ -407,7 +439,7 @@ export async function startGame(opts: StartOptions): Promise<{ stop(): void }> {
       else if (surface === BLOCK && speed01 > 0.3 && Math.random() < dt * 0.3) talk.say('block');
     }
     lastKm = st.km;
-    cam.camera!.worldToScreen(new pc.Vec3(pos.x, posY + air + 4.2, pos.z), screen);
+    cam.camera!.worldToScreen(new pc.Vec3(pos.x, posY + air + 4.2 * size, pos.z), screen);
     talk.update(dt, screen.x, screen.y, riding);
     if (st.target) {
       cam.camera!.worldToScreen(new pc.Vec3(st.target.x, 3, st.target.z), screen);
@@ -427,7 +459,7 @@ export async function startGame(opts: StartOptions): Promise<{ stop(): void }> {
 
   // debugging hook for the browser console and tests
   (window as any).__ludoDrive = {
-    get state() { return { x: pos.x, z: pos.z, y: posY, h, v, camYaw, surface: SURFACE_NAMES[surface], turbo, burning, air, drift, dark, hitT, time, lamps: lamps.lit, traffic: { ...traffic.counts }, talk: talk.text, marks: collect.found, sheet: city.at(pos.x, pos.z)?.s.name ?? null, tier, props: props.count, fullScans: city.sheets.filter(c => c.full).map(c => c.s.name), fares: { ...fares.state, sheet: fares.state.sheet?.s.name, target: fares.state.target && [fares.state.target.x, fares.state.target.z] } }; },
+    get state() { return { x: pos.x, z: pos.z, y: posY, h, v, camYaw, surface: SURFACE_NAMES[surface], trip: trip.level, size, bigT, mushrooms: mushrooms.spots, turbo, burning, air, drift, dark, hitT, time, lamps: lamps.lit, traffic: { ...traffic.counts }, talk: talk.text, marks: collect.found, sheet: city.at(pos.x, pos.z)?.s.name ?? null, tier, props: props.count, fullScans: city.sheets.filter(c => c.full).map(c => c.s.name), fares: { ...fares.state, sheet: fares.state.sheet?.s.name, target: fares.state.target && [fares.state.target.x, fares.state.target.z] } }; },
     teleport(x: number, z: number, heading = h) { pos.set(x, 0, z); h = course = camYaw = heading; lastUnder = city.at(x, z); },
     /** Run the game forward without drawing (background tabs draw too few frames to test with). */
     tick(seconds: number) { for (let i = 0; i < seconds * 60 && !stopped; i++) app.fire('update', 1 / 60); },
@@ -439,7 +471,7 @@ export async function startGame(opts: StartOptions): Promise<{ stop(): void }> {
   app.start();
   hud.loading(null);
   T.track('game_drive_start', { sheet: sheet.name, quality: tier });
-  T.toast(touchPads ? '🔥 турбо · Р рачна за дрифт · волан лево/десно' : '↑ ↓ ← → вози · Shift турбо · Space рачна (дрифт) · H сирена · R радио · Esc излез');
+  T.toast(touchPads ? '🔥 турбо · ⤴ скок · Р рачна за дрифт · волан лево/десно' : '↑ ↓ ← → вози · Shift турбо · Space рачна (дрифт) · J скок · H сирена · R радио · Esc излез');
   canvas.focus?.();
 
   function stop(viaUi: boolean) {
@@ -448,12 +480,12 @@ export async function startGame(opts: StartOptions): Promise<{ stop(): void }> {
     const st = fares.state;
     T.track('game_drive_end', { sheet: sheet.name, fares: st.fares, denari: st.total, seconds: Math.round((performance.now() - t0) / 1000) });
     if (st.fares) T.toast(`🚕 Смената заврши: ${st.fares} ${st.fares === 1 ? 'возење' : 'возења'}, ${st.total} ден`);
-    input.destroy(); radio.destroy(); talk.destroy();
+    input.destroy(); radio.destroy(); talk.destroy(); trip.destroy();
     window.removeEventListener('blur', onBlur);
     window.removeEventListener('resize', onResize);
     window.removeEventListener('popstate', onPop);
     if (viaUi && history.state?.ludoDrive) history.back();
-    fares.destroy(); collect.destroy(); lamps.destroy(); traffic.destroy(); fx.destroy(); props.destroy(); taxi.destroy(); city.destroy();
+    fares.destroy(); collect.destroy(); mushrooms.destroy(); lamps.destroy(); traffic.destroy(); fx.destroy(); props.destroy(); taxi.destroy(); city.destroy();
     frame?.destroy();
     app.destroy();
     resetInk();

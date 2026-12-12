@@ -340,7 +340,7 @@ body.game-on .fun-row, body.game-on #sheetCard { display: none; }
 body.drive-on { overflow: hidden; }
 .drive { position: fixed; inset: 0; z-index: 30; background: #a8875c; touch-action: none; user-select: none; -webkit-user-select: none;
   font-family: system-ui, -apple-system, sans-serif; }
-.drive-canvas, .drive-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+.drive-canvas, .drive-gl, .drive-trip { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
 .drive-bar { position: absolute; top: max(12px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
   display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; border-radius: 14px; background: var(--panel); color: var(--ink);
   box-shadow: var(--shadow); max-width: calc(100vw - 24px); white-space: nowrap; }
@@ -393,12 +393,13 @@ body.drive-on .toast { z-index: 40; top: auto; bottom: max(110px, 18%); }   /* i
 .drive-wheel.down svg { transition: none; }
 @media (pointer: coarse) and (max-width: 420px) { .drive-wheel { width: 118px; height: 118px; } }
 /* the second row of the game's HUD: shift clock, combo, signatures found, time of day, radio */
-.drive-chips { position: absolute; top: calc(max(12px, env(safe-area-inset-top)) + 100px); left: 50%; transform: translateX(-50%); display: flex; gap: 6px; white-space: nowrap; }
+.drive-chips { justify-content: center; position: absolute; top: calc(max(12px, env(safe-area-inset-top)) + 100px); left: 50%; transform: translateX(-50%); display: flex; gap: 6px; white-space: nowrap; }
 .drive-chip { padding: 4px 10px; border-radius: 14px; border: 2px solid #1d1b18; background: #fffdf6; color: #1d1b18; font: 700 13px/1.3 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 .drive-chip.shift { background: #f7c600; }
 .drive-chip.shift.urgent { background: #e0443a; color: #fff; animation: drive-urgent .5s ease-in-out infinite alternate; }
 @keyframes drive-urgent { to { transform: scale(1.08); } }
 .drive-chip.combo { background: #8d5bc7; color: #fff; }
+.drive-chip.big { background: #e0443a; color: #fff; }
 .drive-chip.combo.pop { animation: drive-pop .4s cubic-bezier(.3,1.8,.5,1); }
 @keyframes drive-pop { from { transform: scale(1.6) rotate(-8deg); } }
 .drive-chip.radio { cursor: pointer; opacity: .75; }
@@ -424,12 +425,14 @@ body.drive-on .toast { z-index: 40; top: auto; bottom: max(110px, 18%); }   /* i
 @media (pointer: coarse) {
   .drive-turbo { display: none; }                        /* the turbo button is its own gauge */
   .drive-pads { align-items: flex-end; }
-  .drive-pad-group.right { display: grid; grid-template-columns: repeat(6, auto); justify-items: center; align-items: end; gap: 8px 2px; }
-  .drive-pad-group.right .drive-pad { grid-column: span 2; padding: 0; }
-  .drive-pad-group.right .drive-pad.brake, .drive-pad-group.right .drive-pad.gas { grid-column: span 3; }
-  .drive-pad.hand, .drive-pad.turbo { width: 56px; height: 56px; font-size: 22px; }
+  .drive-pad-group.right { display: grid; grid-template-columns: repeat(3, auto); justify-items: center; align-items: center; gap: 8px; }
+  .drive-pad-group.right .drive-pad { padding: 0; }
+  .drive-pad.jump { background: #9fd3f2; }
+  .drive-pad.hand, .drive-pad.turbo, .drive-pad.jump { width: 56px; height: 56px; font-size: 22px; }
   .drive-pad.hand { color: #e0443a; }
   .drive-pad.turbo { background: linear-gradient(0deg, #ff8a3c var(--fill, 100%), rgba(255,253,246,.9) var(--fill, 100%)); }
 }
 @media (max-width: 520px) { .drive-chips { gap: 4px; } .drive-chip { padding: 3px 7px; font-size: 12px; } }
 @media (prefers-reduced-motion: reduce) { .drive-turbo.burning, .drive-chip.shift.urgent { animation: none; } }
+@media (max-width: 520px) { .drive-chips { flex-wrap: wrap; width: calc(100vw - 16px); pointer-events: none; } .drive-chip.radio { pointer-events: auto; } }
+.drive-trip { pointer-events: none; }
